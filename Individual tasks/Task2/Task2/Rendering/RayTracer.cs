@@ -19,16 +19,10 @@ internal static class RayTracer
         var material = hit.Material;
         var reflectionWeight = material.Reflection;
         var transmissionWeight = material.Transparency;
-
-        if (transmissionWeight > 0f)
-        {
-            var cosine = MathF.Min(Vector3.Dot(-ray.Direction, hit.Normal), 1f);
-            var fresnel = Schlick(cosine, material.RefractiveIndex);
-            reflectionWeight += transmissionWeight * fresnel;
-            transmissionWeight *= 1f - fresnel;
-        }
-
-        var result = localColor;
+        
+        // чтобы по прозрачнее выглядело
+        var localWeight = MathF.Max(0f, 1f - reflectionWeight - transmissionWeight);
+        var result = localColor * localWeight;
 
         if (reflectionWeight > 0f)
         {
@@ -118,12 +112,5 @@ internal static class RayTracer
         var parallel = -MathF.Sqrt(parallelLengthSquared) * normal;
         refracted = Vector3.Normalize(perpendicular + parallel);
         return true;
-    }
-
-    private static float Schlick(float cosine, float refractiveIndex)
-    {
-        var r0 = (1f - refractiveIndex) / (1f + refractiveIndex);
-        r0 *= r0;
-        return r0 + (1f - r0) * MathF.Pow(1f - cosine, 5f);
     }
 }

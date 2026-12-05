@@ -138,41 +138,41 @@ static class LightingModel
         return Math.Max(0.0, Normal.Dot(normal, ToLight(point, light)));
     }
 
-    public static double Specular(
-        Normal normal,
-        Point3D point,
-        Point3D cameraPosition,
-        Light light)
-    {
-        if (!light.Enabled || normal.Length < MinimumLength)
-            return 0.0;
-
-        var lightDirection = ToLight(point, light);
-        normal = normal.Normalize();
-
-        var ndotl = Normal.Dot(normal, lightDirection);
-
-        if (ndotl <= 0)
-            return 0.0;
-
-        var reflection = new Normal(
-            2.0 * ndotl * normal.X - lightDirection.X,
-            2.0 * ndotl * normal.Y - lightDirection.Y,
-            2.0 * ndotl * normal.Z - lightDirection.Z
-        ).Normalize();
-
-        var viewDirection = new Normal(
-            cameraPosition.X - point.X,
-            cameraPosition.Y - point.Y,
-            cameraPosition.Z - point.Z
-        ).Normalize();
-
-        var rdotv = Math.Max(0.0, Normal.Dot(reflection, viewDirection));
-
-        return light.SpecularStrength
-            * Math.Max(light.Intensity, 0.0)
-            * Math.Pow(rdotv, light.Shininess);
-    }
+    // public static double Specular(
+    //     Normal normal,
+    //     Point3D point,
+    //     Point3D cameraPosition,
+    //     Light light)
+    // {
+    //     if (!light.Enabled || normal.Length < MinimumLength)
+    //         return 0.0;
+    //
+    //     var lightDirection = ToLight(point, light);
+    //     normal = normal.Normalize();
+    //
+    //     var ndotl = Normal.Dot(normal, lightDirection);
+    //
+    //     if (ndotl <= 0)
+    //         return 0.0;
+    //
+    //     var reflection = new Normal(
+    //         2.0 * ndotl * normal.X - lightDirection.X,
+    //         2.0 * ndotl * normal.Y - lightDirection.Y,
+    //         2.0 * ndotl * normal.Z - lightDirection.Z
+    //     ).Normalize();
+    //
+    //     var viewDirection = new Normal(
+    //         cameraPosition.X - point.X,
+    //         cameraPosition.Y - point.Y,
+    //         cameraPosition.Z - point.Z
+    //     ).Normalize();
+    //
+    //     var rdotv = Math.Max(0.0, Normal.Dot(reflection, viewDirection));
+    //
+    //     return light.SpecularStrength
+    //         * Math.Max(light.Intensity, 0.0)
+    //         * Math.Pow(rdotv, light.Shininess);
+    // }
 
     public static VertexColor ShadeLambert(VertexColor baseColor, Normal normal, Point3D point, Light light)
     {
@@ -215,16 +215,16 @@ static class LightingModel
             (float)(baseColor.G * (ambient + lightColor.G * diffuseIntensity)),
             (float)(baseColor.B * (ambient + lightColor.B * diffuseIntensity)));
 
-        var specular = Specular(
-            normal,
-            point,
-            cameraPosition,
-            light);
+        // var specular = Specular(
+        //     normal,
+        //     point,
+        //     cameraPosition,
+        //     light);
 
-        result = new VertexColor(
-            result.R + (float)(lightColor.R * specular),
-            result.G + (float)(lightColor.G * specular),
-            result.B + (float)(lightColor.B * specular));
+        // result = new VertexColor(
+        //     result.R + (float)(lightColor.R),
+        //     result.G + (float)(lightColor.G),
+        //     result.B + (float)(lightColor.B));
 
         return result.Clamped();
     }
