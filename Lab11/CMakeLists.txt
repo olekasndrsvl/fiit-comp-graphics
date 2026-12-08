@@ -23,9 +23,11 @@ target_link_libraries(Lab11 PRIVATE
         GLEW::GLEW
 )
 
-add_custom_command(TARGET Lab11 POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_RUNTIME_DLLS:Lab11>
-                $<TARGET_FILE_DIR:Lab11>
-        COMMAND_EXPAND_LISTS
-)
+if(WIN32)
+    add_custom_command(TARGET Lab11 POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_RUNTIME_DLLS:Lab11>
+            $<TARGET_FILE_DIR:Lab11>
+            COMMAND_EXPAND_LISTS
+    )
+endif()
