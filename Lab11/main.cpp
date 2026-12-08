@@ -3,36 +3,32 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <numbers>
 #include <string>
 #include <vector>
 
-const char* vertexSource = R"(
-    #version 330 core
-    in vec2 coord;
-
-    void main()
-    {
-        gl_Position = vec4(coord, 0.0, 1.0);
-    }
-)";
-
-const char* fragmentSource = R"(
-    #version 330 core
-    out vec4 color;
-
-    void main()
-    {
-        color = vec4(0.1, 0.8, 0.3, 1.0);
-    }
-)";
-
 struct Vertex
 {
-    float x;
-    float y;
+    float x; float y;
+    float r; float g; float b;
 };
+
+struct RGB { float r, g, b; };
+
+RGB hue(float h)
+{
+    h = h - std::floor(h);
+    const float r = std::fabs(h * 6.0F - 3.0F) - 1.0F;
+    const float g = 2.0F - std::fabs(h * 6.0F - 2.0F);
+    const float b = 2.0F - std::fabs(h * 6.0F - 4.0F);
+    return {
+        std::clamp(r, 0.0F, 1.0F),
+        std::clamp(g, 0.0F, 1.0F),
+        std::clamp(b, 0.0F, 1.0F)
+    };
+}
 
 enum class Figure
 {
@@ -48,6 +44,20 @@ void checkError()
         std::cerr << "OpenGL error: " << error << '\n';
         std::exit(1);
     }
+}
+
+std::string loadFile(const std::string& path)
+{
+    std::ifstream file(path);
+    if (!file)
+    {
+        std::cerr << "Cannot open file: " << path << '\n';
+        std::exit(1);
+    }
+
+    std::stringstream ss;
+    ss << file.rdbuf();
+    return ss.str();
 }
 
 GLuint createShader(GLenum type, const char* source)
@@ -76,43 +86,90 @@ GLuint createShader(GLenum type, const char* source)
     return shader;
 }
 
+GLuint buildProgram(const std::string& vsPath, const std::string& fsPath)
+{
+    const GLuint vs = createShader(GL_VERTEX_SHADER,   loadFile(vsPath).c_str());
+    const GLuint fs = createShader(GL_FRAGMENT_SHADER, loadFile(fsPath).c_str());
+
+    const GLuint program = glCreateProgram();
+    checkError();
+
+    glAttachShader(program, vs);
+    checkError();
+    glAttachShader(program, fs);
+    checkError();
+
+    glLinkProgram(program);
+    checkError();
+
+    GLint success = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &success);
+    checkError();
+    if (success == GL_FALSE)
+    {
+        char log[1024];
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+        std::cerr << log << '\n';
+        std::exit(1);
+    }
+
+    glDeleteShader(vs);
+    checkError();
+    glDeleteShader(fs);
+    checkError();
+
+    return program;
+}
+
 std::vector<Vertex> createVertices(Figure figure)
 {
     if (figure == Figure::Quadrilateral)
     {
         return {
-            {-0.7F, -0.55F},
-            { 0.7F, -0.55F},
-            {-0.7F,  0.55F},
-            { 0.7F,  0.55F}
+            {-0.7F, -0.55F, 1.0F, 0.0F, 0.0F},
+            { 0.7F, -0.55F, 0.0F, 1.0F, 0.0F},
+            {-0.7F,  0.55F, 0.0F, 0.0F, 1.0F},
+            { 0.7F,  0.55F, 1.0F, 1.0F, 0.0F}
         };
     }
 
     if (figure == Figure::Fan)
     {
-        return {
-            { 0.0F, -0.65F},
+        std::vector<Vertex> v;
+        v.push_back({0.0F, -0.65F, 1.0F, 1.0F, 1.0F});
+
+        const float pts[5][2] = {
             {-0.8F, -0.2F},
             {-0.5F,  0.35F},
             { 0.0F,  0.7F},
             { 0.5F,  0.35F},
             { 0.8F, -0.2F}
         };
+
+        for (int i = 0; i < 5; ++i)
+        {
+            const RGB c = hue(static_cast<float>(i) / 5.0F);
+            v.push_back({pts[i][0], pts[i][1], c.r, c.g, c.b});
+        }
+        return v;
     }
 
-    std::vector<Vertex> vertices{{0, 0}};
+    std::vector<Vertex> v;
+    v.push_back({0.0F, 0.0F, 1.0F, 1.0F, 1.0F});
+
     for (int i = 0; i <= 5; ++i)
     {
+        const float t = static_cast<float>(i % 5) / 5.0F;
         const float angle = std::numbers::pi_v<float> / 2.0F
                           + 2.0F * std::numbers::pi_v<float> * i / 5.0F;
-
-        vertices.push_back({
+        const RGB c = hue(t);
+        v.push_back({
             0.7F * std::cos(angle),
-            0.7F * std::sin(angle)
+            0.7F * std::sin(angle),
+            c.r, c.g, c.b
         });
     }
-
-    return vertices;
+    return v;
 }
 
 GLenum primitiveFor(Figure figure)
@@ -121,13 +178,16 @@ GLenum primitiveFor(Figure figure)
                                             : GL_TRIANGLE_FAN;
 }
 
+const char* figureName(Figure figure)
+{
+    return figure == Figure::Quadrilateral ? "Quadrilateral"
+         : figure == Figure::Fan           ? "Fan"
+                                            : "Pentagon";
+}
+
 void updateTitle(sf::Window& window, Figure figure)
 {
-    const char* figureName = figure == Figure::Quadrilateral ? "Quadrilateral"
-                           : figure == Figure::Fan           ? "Fan"
-                                                              : "Pentagon";
-
-    window.setTitle(std::string("Lab 11 - ") + figureName);
+    window.setTitle(std::string("Lab 11 - Gradient - ") + figureName(figure));
 }
 
 int main()
@@ -149,44 +209,14 @@ int main()
     if (glewInit() != GLEW_OK)
         return 1;
 
-    while (glGetError() != GL_NO_ERROR)
-    {
-    }
+    while (glGetError() != GL_NO_ERROR) {}
 
-    const GLuint vertexShader = createShader(GL_VERTEX_SHADER, vertexSource);
-    const GLuint fragmentShader = createShader(GL_FRAGMENT_SHADER, fragmentSource);
+    GLint nrAttributes = 0;
+    glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &nrAttributes);
+    std::cout << "Maximum vertex attributes: " << nrAttributes << std::endl;
 
-    const GLuint program = glCreateProgram();
-    checkError();
-
-    glAttachShader(program, vertexShader);
-    checkError();
-    glAttachShader(program, fragmentShader);
-    checkError();
-    glLinkProgram(program);
-    checkError();
-
-    GLint success = GL_FALSE;
-    glGetProgramiv(program, GL_LINK_STATUS, &success);
-    checkError();
-    if (success == GL_FALSE)
-    {
-        char log[1024];
-        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-        std::cerr << log << '\n';
-        return 1;
-    }
-
-    glDeleteShader(vertexShader);
-    checkError();
-    glDeleteShader(fragmentShader);
-    checkError();
-
-    const GLint coord = glGetAttribLocation(program, "coord");
-    checkError();
-
-    if (coord == -1)
-        return 1;
+    const GLuint program = buildProgram("shaders/gradient.vert",
+                                        "shaders/gradient.frag");
 
     GLuint vbo = 0;
     glGenBuffers(1, &vbo);
@@ -194,10 +224,14 @@ int main()
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     checkError();
 
-    glEnableVertexAttribArray(static_cast<GLuint>(coord));
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
+                          sizeof(Vertex), (void*)offsetof(Vertex, x));
     checkError();
-    glVertexAttribPointer(static_cast<GLuint>(coord), 2, GL_FLOAT, GL_FALSE,
-                          sizeof(Vertex), nullptr);
+
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE,
+                          sizeof(Vertex), (void*)offsetof(Vertex, r));
     checkError();
 
     Figure figure = Figure::Quadrilateral;
@@ -223,6 +257,7 @@ int main()
 
     glClearColor(0, 0, 0, 1);
     checkError();
+
     glUseProgram(program);
     checkError();
 
@@ -244,19 +279,16 @@ int main()
             {
                 bool figureChanged = false;
 
-                if (key->code == sf::Keyboard::Key::Num1)
-                    figure = Figure::Quadrilateral, figureChanged = true;
-                else if (key->code == sf::Keyboard::Key::Num2)
-                    figure = Figure::Fan, figureChanged = true;
-                else if (key->code == sf::Keyboard::Key::Num3)
-                    figure = Figure::Pentagon, figureChanged = true;
-                else if (key->code == sf::Keyboard::Key::Escape)
-                    running = false;
+                if      (key->code == sf::Keyboard::Key::Num1) { figure = Figure::Quadrilateral; figureChanged = true; }
+                else if (key->code == sf::Keyboard::Key::Num2) { figure = Figure::Fan;           figureChanged = true; }
+                else if (key->code == sf::Keyboard::Key::Num3) { figure = Figure::Pentagon;      figureChanged = true; }
+                else if (key->code == sf::Keyboard::Key::Escape) running = false;
 
                 if (figureChanged)
+                {
                     uploadFigure();
-
-                updateTitle(window, figure);
+                    updateTitle(window, figure);
+                }
             }
         }
 
@@ -265,17 +297,19 @@ int main()
 
         glClear(GL_COLOR_BUFFER_BIT);
         checkError();
+
         glDrawArrays(primitiveFor(figure), 0, vertexCount);
         checkError();
 
         window.display();
     }
 
-    glDisableVertexAttribArray(static_cast<GLuint>(coord));
-    checkError();
-    glDeleteBuffers(1, &vbo);
-    checkError();
     glDeleteProgram(program);
+    checkError();
+
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+    glDeleteBuffers(1, &vbo);
     checkError();
 
     window.close();
