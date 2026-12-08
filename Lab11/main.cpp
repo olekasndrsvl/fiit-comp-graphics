@@ -312,10 +312,6 @@ int main()
         return 1;
     }
 
-    GLuint vao = 0;
-    glGenVertexArrays(1, &vao);
-    glBindVertexArray(vao);
-    checkError();
 
     GLuint vbo = 0;
     glGenBuffers(1, &vbo);
@@ -449,9 +445,6 @@ int main()
             checkError();
         }
 
-        glBindVertexArray(vao);
-        checkError();
-
         glDrawArrays(
             primitiveFor(figure),
             0,
@@ -466,7 +459,6 @@ int main()
     glBindVertexArray(0);
 
     glDeleteBuffers(1, &vbo);
-    glDeleteVertexArrays(1, &vao);
 
     glDeleteProgram(constantProgram);
     glDeleteProgram(uniformProgram);
