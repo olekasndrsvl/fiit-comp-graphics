@@ -1,4 +1,4 @@
-#include <GL/glew.h>
+﻿#include <GL/glew.h>
 #include <SFML/Window.hpp>
 
 #include <cmath>
@@ -15,26 +15,18 @@ struct Vertex
     float r; float g; float b;
 };
 
-struct RGB { float r, g, b; };
-
-RGB hue(float h)
-{
-    h = h - std::floor(h);
-    const float r = std::fabs(h * 6.0F - 3.0F) - 1.0F;
-    const float g = 2.0F - std::fabs(h * 6.0F - 2.0F);
-    const float b = 2.0F - std::fabs(h * 6.0F - 4.0F);
-    return {
-        std::clamp(r, 0.0F, 1.0F),
-        std::clamp(g, 0.0F, 1.0F),
-        std::clamp(b, 0.0F, 1.0F)
-    };
-}
-
 enum class Figure
 {
     Quadrilateral,
     Fan,
     Pentagon
+};
+
+enum class RenderMode
+{
+    Constant,
+    Uniform,
+    Gradient
 };
 
 void checkError()
@@ -121,6 +113,28 @@ GLuint buildProgram(const std::string& vsPath, const std::string& fsPath)
     return program;
 }
 
+GLuint getProgram(
+    RenderMode mode,
+    GLuint constantProgram,
+    GLuint uniformProgram,
+    GLuint gradientProgram
+)
+{
+    switch (mode)
+    {
+    case RenderMode::Constant:
+        return constantProgram;
+
+    case RenderMode::Uniform:
+        return uniformProgram;
+
+    case RenderMode::Gradient:
+        return gradientProgram;
+    }
+
+    return gradientProgram;
+}
+
 std::vector<Vertex> createVertices(Figure figure)
 {
     if (figure == Figure::Quadrilateral)
@@ -146,10 +160,23 @@ std::vector<Vertex> createVertices(Figure figure)
             { 0.8F, -0.2F}
         };
 
+        const float colors[5][3] = {
+            {1.0F, 0.0F, 0.0F},
+            {1.0F, 1.0F, 0.0F},
+            {0.0F, 1.0F, 0.0F},
+            {0.0F, 1.0F, 1.0F},
+            {0.0F, 0.0F, 1.0F}
+        };
+
         for (int i = 0; i < 5; ++i)
         {
-            const RGB c = hue(static_cast<float>(i) / 5.0F);
-            v.push_back({pts[i][0], pts[i][1], c.r, c.g, c.b});
+            v.push_back({
+                pts[i][0],
+                pts[i][1],
+                colors[i][0],
+                colors[i][1],
+                colors[i][2]
+                });
         }
         return v;
     }
@@ -157,37 +184,74 @@ std::vector<Vertex> createVertices(Figure figure)
     std::vector<Vertex> v;
     v.push_back({0.0F, 0.0F, 1.0F, 1.0F, 1.0F});
 
+    const float colors[5][3] = {
+        {1.0F, 0.0F, 0.0F},
+        {1.0F, 1.0F, 0.0F},
+        {0.0F, 1.0F, 0.0F},
+        {0.0F, 1.0F, 1.0F},
+        {0.0F, 0.0F, 1.0F}
+    };
+
     for (int i = 0; i <= 5; ++i)
     {
-        const float t = static_cast<float>(i % 5) / 5.0F;
-        const float angle = std::numbers::pi_v<float> / 2.0F
-                          + 2.0F * std::numbers::pi_v<float> * i / 5.0F;
-        const RGB c = hue(t);
+        const float angle =
+            std::numbers::pi_v<float> / 2.0F
+            + 2.0F * std::numbers::pi_v<float> *i / 5.0F;
+
+        const auto& c = colors[i % 5];
+
         v.push_back({
             0.7F * std::cos(angle),
             0.7F * std::sin(angle),
-            c.r, c.g, c.b
-        });
+            c[0], c[1], c[2]
+            });
     }
     return v;
 }
 
 GLenum primitiveFor(Figure figure)
 {
-    return figure == Figure::Quadrilateral ? GL_TRIANGLE_STRIP
-                                            : GL_TRIANGLE_FAN;
+    return figure == Figure::Quadrilateral
+        ? GL_TRIANGLE_STRIP
+        : GL_TRIANGLE_FAN;
 }
 
 const char* figureName(Figure figure)
 {
     return figure == Figure::Quadrilateral ? "Quadrilateral"
-         : figure == Figure::Fan           ? "Fan"
-                                            : "Pentagon";
+        : figure == Figure::Fan ? "Fan"
+        : "Pentagon";
 }
 
-void updateTitle(sf::Window& window, Figure figure)
+const char* modeName(RenderMode mode)
 {
-    window.setTitle(std::string("Lab 11 - Gradient - ") + figureName(figure));
+    switch (mode)
+    {
+    case RenderMode::Constant:
+        return "Constant";
+
+    case RenderMode::Uniform:
+        return "Uniform";
+
+    case RenderMode::Gradient:
+        return "Gradient";
+    }
+
+    return "Unknown";
+}
+
+void updateTitle(
+    sf::Window& window,
+    Figure figure,
+    RenderMode mode
+)
+{
+    window.setTitle(
+        std::string("Lab 11 - ")
+        + figureName(figure)
+        + " - "
+        + modeName(mode)
+    );
 }
 
 int main()
@@ -213,10 +277,45 @@ int main()
 
     GLint nrAttributes = 0;
     glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &nrAttributes);
-    std::cout << "Maximum vertex attributes: " << nrAttributes << std::endl;
+    checkError();
 
-    const GLuint program = buildProgram("shaders/gradient.vert",
-                                        "shaders/gradient.frag");
+    std::cout << "Maximum vertex attributes: "
+        << nrAttributes << std::endl;
+
+    if (nrAttributes < 2)
+    {
+        std::cerr << "Not enough vertex attributes\n";
+        return 1;
+    }
+
+    const GLuint constantProgram = buildProgram(
+        "shaders/flat.vert",
+        "shaders/constant.frag"
+    );
+
+    const GLuint uniformProgram = buildProgram(
+        "shaders/flat.vert",
+        "shaders/uniform.frag"
+    );
+
+    const GLuint gradientProgram = buildProgram(
+        "shaders/gradient.vert",
+        "shaders/gradient.frag"
+    );
+
+    const GLint colorLocation =
+        glGetUniformLocation(uniformProgram, "uColor");
+
+    if (colorLocation == -1)
+    {
+        std::cerr << "Uniform uColor not found\n";
+        return 1;
+    }
+
+    GLuint vao = 0;
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    checkError();
 
     GLuint vbo = 0;
     glGenBuffers(1, &vbo);
@@ -225,40 +324,45 @@ int main()
     checkError();
 
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
-                          sizeof(Vertex), (void*)offsetof(Vertex, x));
+
+    glVertexAttribPointer(
+        0,
+        2,
+        GL_FLOAT,
+        GL_FALSE,
+        sizeof(Vertex),
+        (void*)offsetof(Vertex, x)
+    );
     checkError();
 
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE,
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 
                           sizeof(Vertex), (void*)offsetof(Vertex, r));
     checkError();
 
     Figure figure = Figure::Quadrilateral;
+    RenderMode mode = RenderMode::Constant;
     GLsizei vertexCount = 0;
 
     const auto uploadFigure = [&]
-    {
-        const std::vector<Vertex> vertices = createVertices(figure);
-        vertexCount = static_cast<GLsizei>(vertices.size());
+        {
+            const std::vector<Vertex> vertices = createVertices(figure);
+            vertexCount = static_cast<GLsizei>(vertices.size());
 
-        glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        checkError();
-        glBufferData(GL_ARRAY_BUFFER,
-                     static_cast<GLsizeiptr>(vertices.size() * sizeof(Vertex)),
-                     vertices.data(), GL_STATIC_DRAW);
-        checkError();
-        glBindBuffer(GL_ARRAY_BUFFER, 0);
-        checkError();
-    };
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            checkError();
+            glBufferData(GL_ARRAY_BUFFER,
+                static_cast<GLsizeiptr>(vertices.size() * sizeof(Vertex)),
+                vertices.data(), GL_STATIC_DRAW);
+            checkError();
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            checkError();
+        };
 
     uploadFigure();
-    updateTitle(window, figure);
+    updateTitle(window, figure, mode);
 
-    glClearColor(0, 0, 0, 1);
-    checkError();
-
-    glUseProgram(program);
+    glClearColor(0.0F, 0.0F, 0.0F, 1.0F);
     checkError();
 
     bool running = true;
@@ -278,17 +382,48 @@ int main()
             if (const auto* key = event->getIf<sf::Event::KeyPressed>())
             {
                 bool figureChanged = false;
+                bool modeChanged = false;
 
-                if      (key->code == sf::Keyboard::Key::Num1) { figure = Figure::Quadrilateral; figureChanged = true; }
-                else if (key->code == sf::Keyboard::Key::Num2) { figure = Figure::Fan;           figureChanged = true; }
-                else if (key->code == sf::Keyboard::Key::Num3) { figure = Figure::Pentagon;      figureChanged = true; }
-                else if (key->code == sf::Keyboard::Key::Escape) running = false;
+                if (key->code == sf::Keyboard::Key::Num1)
+                {
+                    figure = Figure::Quadrilateral;
+                    figureChanged = true;
+                }
+                else if (key->code == sf::Keyboard::Key::Num2)
+                {
+                    figure = Figure::Fan;
+                    figureChanged = true;
+                }
+                else if (key->code == sf::Keyboard::Key::Num3)
+                {
+                    figure = Figure::Pentagon;
+                    figureChanged = true;
+                }
+                else if (key->code == sf::Keyboard::Key::Num4)
+                {
+                    mode = RenderMode::Constant;
+                    modeChanged = true;
+                }
+                else if (key->code == sf::Keyboard::Key::Num5)
+                {
+                    mode = RenderMode::Uniform;
+                    modeChanged = true;
+                }
+                else if (key->code == sf::Keyboard::Key::Num6)
+                {
+                    mode = RenderMode::Gradient;
+                    modeChanged = true;
+                }
+                else if (key->code == sf::Keyboard::Key::Escape)
+                {
+                    running = false;
+                }
 
                 if (figureChanged)
-                {
                     uploadFigure();
-                    updateTitle(window, figure);
-                }
+
+                if (figureChanged || modeChanged)
+                    updateTitle(window, figure, mode);
             }
         }
 
@@ -298,20 +433,48 @@ int main()
         glClear(GL_COLOR_BUFFER_BIT);
         checkError();
 
-        glDrawArrays(primitiveFor(figure), 0, vertexCount);
+        const GLuint currentProgram = getProgram(
+            mode,
+            constantProgram,
+            uniformProgram,
+            gradientProgram
+        );
+
+        glUseProgram(currentProgram);
+        checkError();
+
+        if (mode == RenderMode::Uniform)
+        {
+            glUniform3f(colorLocation, 0.0f, 0.5f, 0.0f);
+            checkError();
+        }
+
+        glBindVertexArray(vao);
+        checkError();
+
+        glDrawArrays(
+            primitiveFor(figure),
+            0,
+            vertexCount
+        );
         checkError();
 
         window.display();
     }
 
-    glDeleteProgram(program);
-    checkError();
+    glUseProgram(0);
+    glBindVertexArray(0);
 
-    glDisableVertexAttribArray(0);
-    glDisableVertexAttribArray(1);
     glDeleteBuffers(1, &vbo);
+    glDeleteVertexArrays(1, &vao);
+
+    glDeleteProgram(constantProgram);
+    glDeleteProgram(uniformProgram);
+    glDeleteProgram(gradientProgram);
+
     checkError();
 
     window.close();
+
     return 0;
 }
