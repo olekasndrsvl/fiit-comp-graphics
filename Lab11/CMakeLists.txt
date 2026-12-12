@@ -23,6 +23,9 @@ target_link_libraries(Lab11 PRIVATE
         GLEW::GLEW
 )
 
+file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/shaders
+        DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+
 if(WIN32)
     add_custom_command(TARGET Lab11 POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
