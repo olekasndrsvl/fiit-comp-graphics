@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
+#include <cstdlib>
 #include <cstddef>
 #include <iostream>
 #include <fstream>
@@ -15,7 +17,8 @@ struct Vertex { float x, y, z, r, g, b; };
 
 enum class Figure
 {
-    Tetrahedron
+    Tetrahedron,
+    Circle
 };
 
 void checkError()
@@ -102,12 +105,14 @@ GLuint buildProgram(const std::string& vsPath, const std::string& fsPath)
     return program;
 }
 
-GLuint getProgram(Figure figure, GLuint tetrahedronProgram)
+GLuint getProgram(Figure figure, GLuint tetrahedronProgram, GLuint circleProgram)
 {
     switch (figure)
     {
     case Figure::Tetrahedron:
         return tetrahedronProgram;
+    case Figure::Circle:
+        return circleProgram;
     }
     return tetrahedronProgram;
 }
@@ -124,6 +129,34 @@ std::vector<Vertex> createVertices(Figure figure)
         const Vertex d{ 1, -1, -1, 1, 1, 0};
         return {a, b, c, a, d, b, a, c, d, b, d, c};
     }
+    case Figure::Circle:
+    {
+        constexpr int segments = 360;
+        constexpr float radius = 0.7f;
+        std::vector<Vertex> vertices;
+        vertices.reserve(segments + 2);
+        vertices.push_back({0, 0, 0, 1, 1, 1});
+        for (int i = 0; i <= segments; ++i)
+        {
+            const float hue = static_cast<float>(i % segments) / segments;
+            const float h = hue * 6.0f;
+            const float t = 1.0f - std::abs(std::fmod(h, 2.0f) - 1.0f);
+            float r = 0, g = 0, b = 0;
+            switch (static_cast<int>(h))
+            {
+            case 0: r = 1; g = t; break;
+            case 1: r = t; g = 1; break;
+            case 2: g = 1; b = t; break;
+            case 3: g = t; b = 1; break;
+            case 4: r = t; b = 1; break;
+            case 5: r = 1; b = t; break;
+            }
+            const float angle = 2.0f * std::numbers::pi_v<float> * hue;
+            vertices.push_back({radius * std::cos(angle), radius * std::sin(angle),
+                                0, r, g, b});
+        }
+        return vertices;
+    }
     }
     return {};
 }
@@ -134,6 +167,8 @@ GLenum primitiveFor(Figure figure)
     {
     case Figure::Tetrahedron:
         return GL_TRIANGLES;
+    case Figure::Circle:
+        return GL_TRIANGLE_FAN;
     }
     return GL_TRIANGLES;
 }
@@ -144,6 +179,8 @@ sf::String figureName(Figure figure)
     {
     case Figure::Tetrahedron:
         return sf::String(U"Тетраэдр");
+    case Figure::Circle:
+        return sf::String(U"Круг");
     }
     return {};
 }
@@ -175,6 +212,8 @@ int main()
         "shaders/gradient.vert",
         "shaders/gradient.frag"
     );
+
+    const GLuint circleProgram = buildProgram("shaders/circle.vert", "shaders/circle.frag");
 
     GLuint vao, vbo;
     glGenVertexArrays(1, &vao);
@@ -208,6 +247,7 @@ int main()
     updateTitle(window, figure);
 
     float x = 0, y = 0, z = 0;
+    float scaleX = 1, scaleY = 1;
     constexpr float step = 0.1f;
     while (window.isOpen())
     {
@@ -222,13 +262,32 @@ int main()
                     figure = Figure::Tetrahedron;
                     figureChanged = true;
                 }
+                else if (key->code == sf::Keyboard::Key::Num4)
+                {
+                    figure = Figure::Circle;
+                    figureChanged = true;
+                }
                 if (figureChanged)
                 {
                     uploadFigure();
                     updateTitle(window, figure);
                 }
                 if (key->code == sf::Keyboard::Key::Escape) window.close();
-                if (key->code == sf::Keyboard::Key::R) x = y = z = 0;
+                if (key->code == sf::Keyboard::Key::R)
+                {
+                    if (figure == Figure::Tetrahedron) x = y = z = 0;
+                    if (figure == Figure::Circle) scaleX = scaleY = 1;
+                }
+                if (figure == Figure::Circle)
+                {
+                    using Key = sf::Keyboard::Key;
+                    if (key->code == Key::A) scaleX -= step;
+                    if (key->code == Key::D) scaleX += step;
+                    if (key->code == Key::W) scaleY += step;
+                    if (key->code == Key::S) scaleY -= step;
+                    scaleX = std::clamp(scaleX, 0.1f, 5.0f);
+                    scaleY = std::clamp(scaleY, 0.1f, 5.0f);
+                }
                 if (figure == Figure::Tetrahedron)
                 {
                     using Key = sf::Keyboard::Key;
@@ -247,7 +306,7 @@ int main()
         const auto size = window.getSize();
         if (size.x == 0 || size.y == 0) continue;
         glViewport(0, 0, static_cast<int>(size.x), static_cast<int>(size.y));
-        const GLuint currentProgram = getProgram(figure, tetrahedronProgram);
+        const GLuint currentProgram = getProgram(figure, tetrahedronProgram, circleProgram);
         glUseProgram(currentProgram);
         checkError();
 
@@ -258,6 +317,12 @@ int main()
             glUniform1f(aspectLocation, static_cast<float>(size.x) / size.y);
             glUniform3f(offsetLocation, x, y, z);
         }
+        if (figure == Figure::Circle)
+        {
+            glUniform1f(glGetUniformLocation(currentProgram, "aspect"),
+                        static_cast<float>(size.x) / size.y);
+            glUniform2f(glGetUniformLocation(currentProgram, "scale"), scaleX, scaleY);
+        }
         glClearColor(0.07f, 0.08f, 0.11f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glDrawArrays(primitiveFor(figure), 0, vertexCount);
@@ -267,4 +332,6 @@ int main()
     glDeleteBuffers(1, &vbo);
     glDeleteVertexArrays(1, &vao);
     glDeleteProgram(tetrahedronProgram);
+    glDeleteProgram(circleProgram);
 }
+
