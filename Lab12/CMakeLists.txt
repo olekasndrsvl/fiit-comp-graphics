@@ -24,3 +24,13 @@ if(WIN32)
         COMMAND_EXPAND_LISTS
     )
 endif()
+
+# Copy shaders on every build, including changes made without recompiling C++.
+add_custom_target(Lab12Shaders
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
+            "${CMAKE_CURRENT_BINARY_DIR}/shaders"
+)
+add_dependencies(Lab12 Lab12Shaders)
+
+
