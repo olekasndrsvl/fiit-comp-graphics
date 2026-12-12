@@ -7,7 +7,8 @@ public partial class Form1 : Form
         new("Куб 1"),
         new("Куб 2"),
         new("Шар 1"),
-        new("Шар 2")
+        new("Шар 2"),
+        new("Шар 3 (зелёный)")
     ];
 
     private readonly LightUiState[] _lights =
@@ -56,7 +57,7 @@ public partial class Form1 : Form
     }
 
     private ObjectUiState? SelectedObject =>
-        objectSelector.SelectedIndex is >= 0 and < 4
+        objectSelector.SelectedIndex >= 0 && objectSelector.SelectedIndex < _objects.Length
             ? _objects[objectSelector.SelectedIndex]
             : null;
 
