@@ -80,7 +80,7 @@ GLuint loadTexture(const std::string& path)
     }
     else std::cerr << "Failed to load texture: " << path << '\n';
 
-    glBindTexture(GL_TEXTURE_2D, 0); // 6. Отвязываем
+    glBindTexture(GL_TEXTURE_2D, 0);
     return textureID;
 }
 
@@ -165,7 +165,6 @@ std::vector<Vertex> createVertices(Figure figure)
     {
     case Figure::Tetrahedron:
     {
-        // u, v = 0,0 — текстура не используется, но поле должно быть заполнено
         const Vertex a{ 1,  1,  1, 1, 0, 0, 0, 0};
         const Vertex b{-1, -1,  1, 0, 1, 0, 0, 0};
         const Vertex c{-1,  1, -1, 0, 0, 1, 0, 0};
@@ -180,24 +179,23 @@ std::vector<Vertex> createVertices(Figure figure)
         constexpr float size = 0.5f;
 
         const std::array<Vec3, 8> positions = {
-            Vec3{-size, -size, -size}, // 0
-            Vec3{ size, -size, -size}, // 1
-            Vec3{ size,  size, -size}, // 2
-            Vec3{-size,  size, -size}, // 3
-            Vec3{-size, -size,  size}, // 4
-            Vec3{ size, -size,  size}, // 5
-            Vec3{ size,  size,  size}, // 6
-            Vec3{-size,  size,  size}  // 7
+            Vec3{-size, -size, -size},
+            Vec3{ size, -size, -size},
+            Vec3{ size,  size, -size},
+            Vec3{-size,  size, -size},
+            Vec3{-size, -size,  size},
+            Vec3{ size, -size,  size},
+            Vec3{ size,  size,  size},
+            Vec3{-size,  size,  size}
         };
 
-        // Каждая грань — 4 индекса в порядке против часовой стрелки
         constexpr unsigned int faces[][4] = {
-            {4, 5, 6, 7}, // Front  (+Z)
-            {1, 0, 3, 2}, // Back   (-Z)
-            {0, 4, 7, 3}, // Left   (-X)
-            {5, 1, 2, 6}, // Right  (+X)
-            {7, 6, 2, 3}, // Top    (+Y)
-            {0, 1, 5, 4}  // Bottom (-Y)
+            {4, 5, 6, 7},
+            {1, 0, 3, 2},
+            {0, 4, 7, 3},
+            {5, 1, 2, 6},
+            {7, 6, 2, 3},
+            {0, 1, 5, 4}
         };
 
         constexpr float uv[4][2] = {
