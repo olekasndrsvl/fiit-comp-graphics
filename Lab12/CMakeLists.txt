@@ -33,4 +33,11 @@ add_custom_target(Lab12Shaders
 )
 add_dependencies(Lab12 Lab12Shaders)
 
+add_custom_target(Lab12Textures
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/textures"
+        "${CMAKE_CURRENT_BINARY_DIR}/textures"
+)
+
+add_dependencies(Lab12 Lab12Textures)
 

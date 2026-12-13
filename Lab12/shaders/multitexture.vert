@@ -11,7 +11,6 @@ void main()
 {
     vTexCoord = aTexCoord;
 
-    // Поворот вокруг оси X
     float angleX = 0.5;
     mat3 rotationX = mat3(
             1.0, 0.0, 0.0,
@@ -19,7 +18,6 @@ void main()
             0.0, sin(angleX), cos(angleX)
     );
 
-    // Поворот вокруг оси Y
     float angleY = 0.7;
     mat3 rotationY = mat3(
             cos(angleY), 0.0, sin(angleY),
@@ -29,10 +27,8 @@ void main()
 
     vec3 position = rotationY * rotationX * aPosition;
 
-    // Отодвигаем куб от камеры
     position.z -= 2.5;
-
-    // Перспективная проекция
+    
     float nearPlane = 0.1;
     float farPlane = 100.0;
     float f = 1.5;

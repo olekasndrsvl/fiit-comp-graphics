@@ -1,8 +1,11 @@
 #include <GL/glew.h>
 #include <SFML/Window.hpp>
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
 
 #include <algorithm>
 #include <cmath>
+#include <array>
 #include <numbers>
 #include <cstdlib>
 #include <cstddef>
@@ -13,11 +16,16 @@
 #include <vector>
 
 
-struct Vertex { float x, y, z, r, g, b; };
+struct Vertex {
+    float x, y, z,
+          r, g, b,
+          u, v;
+};
 
 enum class Figure
 {
     Tetrahedron,
+    TexturedCube,
     Circle
 };
 
@@ -42,6 +50,38 @@ std::string loadFile(const std::string& path)
     std::stringstream ss;
     ss << file.rdbuf();
     return ss.str();
+}
+
+GLuint loadTexture(const std::string& path)
+{
+    GLuint textureID;
+    glGenTextures(1, &textureID);
+    glBindTexture(GL_TEXTURE_2D, textureID);
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    stbi_set_flip_vertically_on_load(true);
+
+    int width, height, nrChannels;
+    unsigned char* data = stbi_load(path.c_str(), &width, &height, &nrChannels, 0);
+    if (data)
+    {
+        GLenum format = (nrChannels == 4) ? GL_RGBA : GL_RGB;
+
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+        glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
+
+        glGenerateMipmap(GL_TEXTURE_2D);
+        stbi_image_free(data);
+    }
+    else std::cerr << "Failed to load texture: " << path << '\n';
+
+    glBindTexture(GL_TEXTURE_2D, 0); // 6. Отвязываем
+    return textureID;
 }
 
 GLuint createShader(GLenum type, const char* source)
@@ -105,7 +145,7 @@ GLuint buildProgram(const std::string& vsPath, const std::string& fsPath)
     return program;
 }
 
-GLuint getProgram(Figure figure, GLuint tetrahedronProgram, GLuint circleProgram)
+GLuint getProgram(Figure figure, GLuint tetrahedronProgram, GLuint circleProgram, GLuint cubeProgram)
 {
     switch (figure)
     {
@@ -113,6 +153,8 @@ GLuint getProgram(Figure figure, GLuint tetrahedronProgram, GLuint circleProgram
         return tetrahedronProgram;
     case Figure::Circle:
         return circleProgram;
+    case Figure::TexturedCube:
+        return cubeProgram;
     }
     return tetrahedronProgram;
 }
@@ -123,24 +165,86 @@ std::vector<Vertex> createVertices(Figure figure)
     {
     case Figure::Tetrahedron:
     {
-        const Vertex a{ 1,  1,  1, 1, 0, 0};
-        const Vertex b{-1, -1,  1, 0, 1, 0};
-        const Vertex c{-1,  1, -1, 0, 0, 1};
-        const Vertex d{ 1, -1, -1, 1, 1, 0};
+        // u, v = 0,0 — текстура не используется, но поле должно быть заполнено
+        const Vertex a{ 1,  1,  1, 1, 0, 0, 0, 0};
+        const Vertex b{-1, -1,  1, 0, 1, 0, 0, 0};
+        const Vertex c{-1,  1, -1, 0, 0, 1, 0, 0};
+        const Vertex d{ 1, -1, -1, 1, 1, 0, 0, 0};
         return {a, b, c, a, d, b, a, c, d, b, d, c};
     }
+
+    case Figure::TexturedCube:
+    {
+        struct Vec3 { float x, y, z; };
+
+        constexpr float size = 0.5f;
+
+        const std::array<Vec3, 8> positions = {
+            Vec3{-size, -size, -size}, // 0
+            Vec3{ size, -size, -size}, // 1
+            Vec3{ size,  size, -size}, // 2
+            Vec3{-size,  size, -size}, // 3
+            Vec3{-size, -size,  size}, // 4
+            Vec3{ size, -size,  size}, // 5
+            Vec3{ size,  size,  size}, // 6
+            Vec3{-size,  size,  size}  // 7
+        };
+
+        // Каждая грань — 4 индекса в порядке против часовой стрелки
+        constexpr unsigned int faces[][4] = {
+            {4, 5, 6, 7}, // Front  (+Z)
+            {1, 0, 3, 2}, // Back   (-Z)
+            {0, 4, 7, 3}, // Left   (-X)
+            {5, 1, 2, 6}, // Right  (+X)
+            {7, 6, 2, 3}, // Top    (+Y)
+            {0, 1, 5, 4}  // Bottom (-Y)
+        };
+
+        constexpr float uv[4][2] = {
+            {0.0f, 0.0f},
+            {1.0f, 0.0f},
+            {1.0f, 1.0f},
+            {0.0f, 1.0f}
+        };
+
+        constexpr int triangleIndices[] = {
+            0, 1, 2,
+            0, 2, 3
+        };
+
+        std::vector<Vertex> vertices;
+        vertices.reserve(36);
+
+        for (const auto& face : faces)
+        {
+            for (const int i : triangleIndices)
+            {
+                const Vec3& p = positions[face[i]];
+                vertices.push_back({
+                    p.x, p.y, p.z,
+                    1.0f, 1.0f, 1.0f,
+                    uv[i][0], uv[i][1]
+                });
+            }
+        }
+        return vertices;
+    }
+
     case Figure::Circle:
     {
         constexpr int segments = 360;
         constexpr float radius = 0.7f;
         std::vector<Vertex> vertices;
         vertices.reserve(segments + 2);
-        vertices.push_back({0, 0, 0, 1, 1, 1});
+
+        vertices.push_back({0, 0, 0, 1, 1, 1, 0, 0});
+
         for (int i = 0; i <= segments; ++i)
         {
             const float hue = static_cast<float>(i % segments) / segments;
             const float h = hue * 6.0f;
             const float t = 1.0f - std::abs(std::fmod(h, 2.0f) - 1.0f);
+
             float r = 0, g = 0, b = 0;
             switch (static_cast<int>(h))
             {
@@ -151,9 +255,15 @@ std::vector<Vertex> createVertices(Figure figure)
             case 4: r = t; b = 1; break;
             case 5: r = 1; b = t; break;
             }
+
             const float angle = 2.0f * std::numbers::pi_v<float> * hue;
-            vertices.push_back({radius * std::cos(angle), radius * std::sin(angle),
-                                0, r, g, b});
+            vertices.push_back({
+                radius * std::cos(angle),
+                radius * std::sin(angle),
+                0,
+                r, g, b,
+                0, 0
+            });
         }
         return vertices;
     }
@@ -169,6 +279,8 @@ GLenum primitiveFor(Figure figure)
         return GL_TRIANGLES;
     case Figure::Circle:
         return GL_TRIANGLE_FAN;
+    case Figure::TexturedCube:
+        return GL_TRIANGLES;
     }
     return GL_TRIANGLES;
 }
@@ -181,6 +293,8 @@ sf::String figureName(Figure figure)
         return sf::String(U"Тетраэдр");
     case Figure::Circle:
         return sf::String(U"Круг");
+    case Figure::TexturedCube:
+        return sf::String(U"Куб");
     }
     return {};
 }
@@ -215,6 +329,10 @@ int main()
 
     const GLuint circleProgram = buildProgram("shaders/circle.vert", "shaders/circle.frag");
 
+    const GLuint cubeProgram = buildProgram("shaders/multitexture.vert", "shaders/multitexture.frag");
+    const GLuint texture1 = loadTexture("textures/texture1.jpg");
+    const GLuint texture2 = loadTexture("textures/texture2.jpg");
+
     GLuint vao, vbo;
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
@@ -227,6 +345,10 @@ int main()
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                           reinterpret_cast<void*>(offsetof(Vertex, r)));
     glEnableVertexAttribArray(1);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, u)));
+    glEnableVertexAttribArray(2);
+
     glEnable(GL_DEPTH_TEST);
     Figure figure = Figure::Tetrahedron;
     GLsizei vertexCount = 0;
@@ -249,6 +371,7 @@ int main()
     float x = 0, y = 0, z = 0;
     float scaleX = 1, scaleY = 1;
     constexpr float step = 0.1f;
+    float mixFactor = 0.5f;
     while (window.isOpen())
     {
         while (const auto event = window.pollEvent())
@@ -265,6 +388,11 @@ int main()
                 else if (key->code == sf::Keyboard::Key::Num4)
                 {
                     figure = Figure::Circle;
+                    figureChanged = true;
+                }
+                else if (key->code == sf::Keyboard::Key::Num3)
+                {
+                    figure = Figure::TexturedCube;
                     figureChanged = true;
                 }
                 if (figureChanged)
@@ -299,6 +427,12 @@ int main()
                     if (key->code == Key::E) z += step;
                     z = std::clamp(z, -80.0f, 2.5f);
                 }
+                if (figure == Figure::TexturedCube)
+                {
+                    using Key = sf::Keyboard::Key;
+                    if (key->code == Key::A) mixFactor = std::clamp(mixFactor - step, 0.0f, 1.0f);
+                    if (key->code == Key::D) mixFactor = std::clamp(mixFactor + step, 0.0f, 1.0f);
+                }
             }
         }
         if (!window.isOpen()) break;
@@ -306,7 +440,7 @@ int main()
         const auto size = window.getSize();
         if (size.x == 0 || size.y == 0) continue;
         glViewport(0, 0, static_cast<int>(size.x), static_cast<int>(size.y));
-        const GLuint currentProgram = getProgram(figure, tetrahedronProgram, circleProgram);
+        const GLuint currentProgram = getProgram(figure, tetrahedronProgram, circleProgram, cubeProgram);
         glUseProgram(currentProgram);
         checkError();
 
@@ -323,15 +457,34 @@ int main()
                         static_cast<float>(size.x) / size.y);
             glUniform2f(glGetUniformLocation(currentProgram, "scale"), scaleX, scaleY);
         }
+        if (figure == Figure::TexturedCube)
+        {
+            glUniform1f(glGetUniformLocation(currentProgram, "aspect"),
+                        static_cast<float>(size.x) / size.y);
+
+            glUniform1f(glGetUniformLocation(currentProgram, "mixFactor"), mixFactor);
+
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, texture1);
+            glUniform1i(glGetUniformLocation(currentProgram, "uTexture1"), 0);
+
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, texture2);
+            glUniform1i(glGetUniformLocation(currentProgram, "uTexture2"), 1);
+        }
+
         glClearColor(0.07f, 0.08f, 0.11f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glDrawArrays(primitiveFor(figure), 0, vertexCount);
         checkError();
         window.display();
     }
+    glDeleteTextures(1, &texture1);
+    glDeleteTextures(1, &texture2);
     glDeleteBuffers(1, &vbo);
     glDeleteVertexArrays(1, &vao);
     glDeleteProgram(tetrahedronProgram);
     glDeleteProgram(circleProgram);
+    glDeleteProgram(cubeProgram);
 }
 
