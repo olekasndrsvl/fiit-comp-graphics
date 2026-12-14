@@ -26,6 +26,7 @@ enum class Figure
 {
     Tetrahedron,
     TexturedCube,
+    GradientTexturedCube,
     Circle
 };
 
@@ -145,7 +146,7 @@ GLuint buildProgram(const std::string& vsPath, const std::string& fsPath)
     return program;
 }
 
-GLuint getProgram(Figure figure, GLuint tetrahedronProgram, GLuint circleProgram, GLuint cubeProgram)
+GLuint getProgram(Figure figure, GLuint tetrahedronProgram, GLuint circleProgram, GLuint cubeProgram, GLuint gradientTextureProgram)
 {
     switch (figure)
     {
@@ -155,6 +156,8 @@ GLuint getProgram(Figure figure, GLuint tetrahedronProgram, GLuint circleProgram
         return circleProgram;
     case Figure::TexturedCube:
         return cubeProgram;
+    case Figure::GradientTexturedCube:
+        return gradientTextureProgram;
     }
     return tetrahedronProgram;
 }
@@ -172,6 +175,8 @@ std::vector<Vertex> createVertices(Figure figure)
         return {a, b, c, a, d, b, a, c, d, b, d, c};
     }
 
+    case Figure::GradientTexturedCube:
+
     case Figure::TexturedCube:
     {
         struct Vec3 { float x, y, z; };
@@ -187,6 +192,17 @@ std::vector<Vertex> createVertices(Figure figure)
             Vec3{ size, -size,  size},
             Vec3{ size,  size,  size},
             Vec3{-size,  size,  size}
+        };
+
+        const std::array<Vec3, 8> colors = {
+            Vec3{1.0f, 0.5f, 0.0f}, // 0 — оранжевый
+            Vec3{1.0f, 0.0f, 0.0f}, // 1 — красный
+            Vec3{1.0f, 1.0f, 0.0f}, // 2 — жёлтый
+            Vec3{0.0f, 1.0f, 0.0f}, // 3 — зелёный
+            Vec3{0.0f, 0.0f, 1.0f}, // 4 — синий
+            Vec3{1.0f, 0.0f, 1.0f}, // 5 — пурпурный
+            Vec3{1.0f, 1.0f, 1.0f}, // 6 — белый
+            Vec3{0.0f, 1.0f, 1.0f}  // 7 — голубой
         };
 
         constexpr unsigned int faces[][4] = {
@@ -218,9 +234,10 @@ std::vector<Vertex> createVertices(Figure figure)
             for (const int i : triangleIndices)
             {
                 const Vec3& p = positions[face[i]];
+                const Vec3& c = colors[face[i]];
                 vertices.push_back({
                     p.x, p.y, p.z,
-                    1.0f, 1.0f, 1.0f,
+                    c.x, c.y, c.z,
                     uv[i][0], uv[i][1]
                 });
             }
@@ -277,6 +294,7 @@ GLenum primitiveFor(Figure figure)
         return GL_TRIANGLES;
     case Figure::Circle:
         return GL_TRIANGLE_FAN;
+    case Figure::GradientTexturedCube:
     case Figure::TexturedCube:
         return GL_TRIANGLES;
     }
@@ -291,6 +309,7 @@ sf::String figureName(Figure figure)
         return sf::String(U"Тетраэдр");
     case Figure::Circle:
         return sf::String(U"Круг");
+    case Figure::GradientTexturedCube:
     case Figure::TexturedCube:
         return sf::String(U"Куб");
     }
@@ -328,6 +347,12 @@ int main()
     const GLuint circleProgram = buildProgram("shaders/circle.vert", "shaders/circle.frag");
 
     const GLuint cubeProgram = buildProgram("shaders/multitexture.vert", "shaders/multitexture.frag");
+    
+    const GLuint gradientTextureProgram = buildProgram(
+        "shaders/gradientTexture.vert",
+        "shaders/gradientTexture.frag"
+    );
+
     const GLuint texture1 = loadTexture("textures/texture1.jpg");
     const GLuint texture2 = loadTexture("textures/texture2.jpg");
 
@@ -370,6 +395,7 @@ int main()
     float scaleX = 1, scaleY = 1;
     constexpr float step = 0.1f;
     float mixFactor = 0.5f;
+    float colorFactor = 0.0f;
     while (window.isOpen())
     {
         while (const auto event = window.pollEvent())
@@ -383,14 +409,19 @@ int main()
                     figure = Figure::Tetrahedron;
                     figureChanged = true;
                 }
-                else if (key->code == sf::Keyboard::Key::Num4)
+                else if (key->code == sf::Keyboard::Key::Num2)
                 {
-                    figure = Figure::Circle;
+                    figure = Figure::GradientTexturedCube;
                     figureChanged = true;
                 }
                 else if (key->code == sf::Keyboard::Key::Num3)
                 {
                     figure = Figure::TexturedCube;
+                    figureChanged = true;
+                }
+                else if (key->code == sf::Keyboard::Key::Num4)
+                {
+                    figure = Figure::Circle;
                     figureChanged = true;
                 }
                 if (figureChanged)
@@ -431,6 +462,12 @@ int main()
                     if (key->code == Key::A) mixFactor = std::clamp(mixFactor - step, 0.0f, 1.0f);
                     if (key->code == Key::D) mixFactor = std::clamp(mixFactor + step, 0.0f, 1.0f);
                 }
+                if (figure == Figure::GradientTexturedCube)
+                {
+                    using Key = sf::Keyboard::Key;
+                    if (key->code == Key::A) colorFactor = std::clamp(colorFactor - step, 0.0f, 1.0f);
+                    if (key->code == Key::D) colorFactor = std::clamp(colorFactor + step, 0.0f, 1.0f);
+                }
             }
         }
         if (!window.isOpen()) break;
@@ -438,7 +475,7 @@ int main()
         const auto size = window.getSize();
         if (size.x == 0 || size.y == 0) continue;
         glViewport(0, 0, static_cast<int>(size.x), static_cast<int>(size.y));
-        const GLuint currentProgram = getProgram(figure, tetrahedronProgram, circleProgram, cubeProgram);
+        const GLuint currentProgram = getProgram(figure, tetrahedronProgram, circleProgram, cubeProgram, gradientTextureProgram);
         glUseProgram(currentProgram);
         checkError();
 
@@ -470,6 +507,19 @@ int main()
             glBindTexture(GL_TEXTURE_2D, texture2);
             glUniform1i(glGetUniformLocation(currentProgram, "uTexture2"), 1);
         }
+        if (figure == Figure::GradientTexturedCube)
+        {
+            glUniform1f(glGetUniformLocation(currentProgram, "aspect"),
+                        static_cast<float>(size.x) / size.y);
+
+            glUniform1f(glGetUniformLocation(currentProgram, "colorFactor"),
+                        colorFactor);
+
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, texture1);
+
+            glUniform1i(glGetUniformLocation(currentProgram, "uTexture"), 0);
+        }
 
         glClearColor(0.07f, 0.08f, 0.11f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -484,5 +534,6 @@ int main()
     glDeleteProgram(tetrahedronProgram);
     glDeleteProgram(circleProgram);
     glDeleteProgram(cubeProgram);
+    glDeleteProgram(gradientTextureProgram);
 }
 
