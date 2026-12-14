@@ -11,35 +11,42 @@ void main()
 {
     vTexCoord = aTexCoord;
 
-    float angleX = 0.5;
-    mat3 rotationX = mat3(
-            1.0, 0.0, 0.0,
-            0.0, cos(angleX), -sin(angleX),
-            0.0, sin(angleX), cos(angleX)
+    float ax = radians(-18.0);
+    float ay = radians(28.0);
+
+    mat4 rotationX = mat4(
+            1, 0,       0,       0,
+            0, cos(ax), sin(ax), 0,
+            0, -sin(ax), cos(ax), 0,
+            0, 0,       0,       1
     );
 
-    float angleY = 0.7;
-    mat3 rotationY = mat3(
-            cos(angleY), 0.0, sin(angleY),
-            0.0, 1.0, 0.0,
-            -sin(angleY), 0.0, cos(angleY)
+    mat4 rotationY = mat4(
+            cos(ay), 0, -sin(ay), 0,
+            0,       1, 0,        0,
+            sin(ay), 0, cos(ay),  0,
+            0,       0, 0,        1
     );
 
-    vec3 position = rotationY * rotationX * aPosition;
+    mat4 model = rotationY * rotationX;
 
-    position.z -= 2.5;
-    
+    mat4 view = mat4(
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, -5, 1
+    );
+
     float nearPlane = 0.1;
     float farPlane = 100.0;
-    float f = 1.5;
+    float f = 1.0 / tan(radians(45.0) / 2.0);
 
-    gl_Position = vec4(
-            f / aspect * position.x,
-            f * position.y,
-            ((farPlane + nearPlane) / (nearPlane - farPlane))
-            * position.z
-            + (2.0 * farPlane * nearPlane)
-            / (nearPlane - farPlane),
-            -position.z
+    mat4 projection = mat4(
+            f / aspect, 0, 0, 0,
+            0, f, 0, 0,
+            0, 0, -(farPlane + nearPlane) / (farPlane - nearPlane), -1,
+            0, 0, -2.0 * farPlane * nearPlane / (farPlane - nearPlane), 0
     );
+
+    gl_Position = projection * view * model * vec4(aPosition, 1.0);
 }
