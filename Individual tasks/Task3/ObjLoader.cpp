@@ -2,7 +2,8 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
-#include <array>
+#include <filesystem>
+#include <unordered_map>
 
 namespace
 {
@@ -23,9 +24,44 @@ sf::Vector3f readVector(std::istream& line)
         throw std::runtime_error("Invalid vector");
     return v;
 }
+
+using Materials = std::unordered_map<std::string, Material>;
+
+std::string remainder(std::istream& input)
+{
+    std::string value;
+    std::getline(input >> std::ws, value);
+    value.erase(value.find_last_not_of(" \t\r") + 1);
+    if (value.empty()) throw std::runtime_error("Missing name or path");
+    return value;
 }
 
-std::vector<Vertex> loadObj(const std::string& path)
+void loadMtl(const std::filesystem::path& path, Materials& materials)
+{
+    std::ifstream file(path);
+    if (!file) throw std::runtime_error("Cannot open " + path.string());
+    Material* current = nullptr;
+    for (std::string line; std::getline(file, line);)
+    {
+        std::istringstream input(line.substr(0, line.find('#')));
+        std::string kind;
+        input >> kind;
+        if (kind == "newmtl")
+            current = &materials[remainder(input)];
+        else if (!current) continue;
+        else if (kind == "Kd") current->diffuse = readVector(input);
+        else if (kind == "Ke") current->emission = readVector(input);
+        else if (kind == "map_Kd" || kind == "norm")
+        {
+            auto texture = (path.parent_path() / remainder(input)).string();
+            if (kind == "map_Kd") current->diffuseMap = texture;
+            else current->normalMap = texture;
+        }
+    }
+}
+}
+
+Model loadObj(const std::string& path)
 {
     std::ifstream file(path);
     if (!file)
@@ -33,7 +69,11 @@ std::vector<Vertex> loadObj(const std::string& path)
 
     std::vector<sf::Vector3f> positions, normals;
     std::vector<sf::Vector2f> uvs;
-    std::vector<Vertex> triangles, face;
+    Model model;
+    Materials materials;
+    std::unordered_map<std::string, size_t> meshIndices;
+    std::string materialName;
+    std::vector<Vertex> face;
     std::string line;
     int number = 0;
     try
@@ -44,7 +84,11 @@ std::vector<Vertex> loadObj(const std::string& path)
             std::istringstream input(line.substr(0, line.find('#')));
             std::string kind;
             input >> kind;
-            if (kind == "v")
+            if (kind == "mtllib")
+                loadMtl(std::filesystem::path(path).parent_path() / remainder(input), materials);
+            else if (kind == "usemtl")
+                materialName = remainder(input);
+            else if (kind == "v")
                 positions.push_back(readVector(input));
             else if (kind == "vn")
                 normals.push_back(readVector(input));
@@ -57,6 +101,14 @@ std::vector<Vertex> loadObj(const std::string& path)
             }
             else if (kind == "f")
             {
+                auto [it, added] = meshIndices.emplace(materialName, model.meshes.size());
+                if (added)
+                {
+                    if (!materialName.empty() && !materials.contains(materialName))
+                        throw std::runtime_error("Unknown material: " + materialName);
+                    model.meshes.push_back({materials[materialName], {}});
+                }
+                auto& triangles = model.meshes[it->second].vertices;
                 face.clear();
                 for (std::string token; input >> token;)
                 {
@@ -93,7 +145,8 @@ std::vector<Vertex> loadObj(const std::string& path)
     {
         throw std::runtime_error(path + ":" + std::to_string(number) + ": " + e.what());
     }
-    if (triangles.empty())
+    std::erase_if(model.meshes, [](const Mesh& mesh) { return mesh.vertices.empty(); });
+    if (model.meshes.empty())
         throw std::runtime_error("No triangles in " + path);
-    return triangles;
+    return model;
 }

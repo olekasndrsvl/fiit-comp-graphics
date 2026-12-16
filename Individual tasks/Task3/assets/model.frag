@@ -1,0 +1,37 @@
+#version 330 core
+in vec2 texCoord;
+in vec3 worldPosition;
+in vec3 worldNormal;
+uniform sampler2D uTexture;
+uniform sampler2D uNormalMap;
+uniform bool hasTexture;
+uniform bool hasNormalMap;
+uniform vec3 diffuse;
+uniform vec3 emission;
+out vec4 color;
+
+vec3 surfaceNormal()
+{
+    vec3 n = normalize(worldNormal);
+    if (!hasNormalMap) return n;
+
+    vec3 dx = dFdx(worldPosition), dy = dFdy(worldPosition);
+    vec2 u = dFdx(texCoord), v = dFdy(texCoord);
+    vec3 sampleNormal = texture(uNormalMap, texCoord).rgb * 2.0 - 1.0;
+    float det = u.x * v.y - u.y * v.x;
+    if (abs(det) < 1e-12) return n;
+    vec3 t = (dx * v.y - dy * u.y) / det;
+    vec3 b = (dy * u.x - dx * v.x) / det;
+    t = normalize(t - n * dot(t, n));
+    b = cross(n, t) * sign(dot(cross(n, t), b));
+    return normalize(mat3(t, b, n) * sampleNormal);
+}
+
+void main()
+{
+    vec3 albedo = diffuse;
+    if (hasTexture) albedo *= texture(uTexture, texCoord).rgb;
+    vec3 light = normalize(vec3(-0.45, 0.85, 0.65));
+    float intensity = max(dot(surfaceNormal(), light), 0.0);
+    color = vec4(albedo * (0.36 + 0.75 * intensity) + emission, 1.0);
+}

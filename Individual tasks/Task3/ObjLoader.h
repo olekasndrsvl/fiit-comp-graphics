@@ -11,4 +11,23 @@ struct Vertex
     sf::Vector3f normal;
 };
 
-std::vector<Vertex> loadObj(const std::string& path);
+struct Material
+{
+    sf::Vector3f diffuse{1, 1, 1};
+    sf::Vector3f emission{};
+    std::string diffuseMap;
+    std::string normalMap;
+};
+
+struct Mesh
+{
+    Material material;
+    std::vector<Vertex> vertices;
+};
+
+struct Model
+{
+    std::vector<Mesh> meshes;
+};
+
+Model loadObj(const std::string& path);
