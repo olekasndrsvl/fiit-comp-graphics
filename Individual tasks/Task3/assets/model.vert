@@ -19,7 +19,7 @@ void main()
     worldNormal = rotation * normal;
     worldPosition = rotation * position + offset;
 
-    float nearPlane = 0.1;
+    float nearPlane = 0.03;
     float farPlane = 250.0;
     float f = 1.0 / tan(radians(45.0) / 2.0);
 

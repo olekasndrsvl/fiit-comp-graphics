@@ -38,7 +38,7 @@ std::string remainder(std::istream& input)
 
 void loadMtl(const std::filesystem::path& path, Materials& materials)
 {
-    std::ifstream file(path);
+    std::ifstream file(path, std::ios::binary);
     if (!file) throw std::runtime_error("Cannot open " + path.string());
     Material* current = nullptr;
     for (std::string line; std::getline(file, line);)
@@ -63,7 +63,7 @@ void loadMtl(const std::filesystem::path& path, Materials& materials)
 
 Model loadObj(const std::string& path)
 {
-    std::ifstream file(path);
+    std::ifstream file(path, std::ios::binary);
     if (!file)
         throw std::runtime_error("Cannot open " + path);
 
@@ -145,6 +145,7 @@ Model loadObj(const std::string& path)
     {
         throw std::runtime_error(path + ":" + std::to_string(number) + ": " + e.what());
     }
+    if (file.bad()) throw std::runtime_error("Read error: " + path);
     std::erase_if(model.meshes, [](const Mesh& mesh) { return mesh.vertices.empty(); });
     if (model.meshes.empty())
         throw std::runtime_error("No triangles in " + path);

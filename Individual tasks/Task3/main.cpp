@@ -1,12 +1,10 @@
 #include <GL/glew.h>
 #include <SFML/Window.hpp>
-#define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
+#include "SceneRenderer.h"
+#include <random>
 #include <cmath>
 #include <algorithm>
-#include <numbers>
 #include <SFML/System/Clock.hpp>
-#include "ObjLoader.h"
 #include <filesystem>
 #include <stdexcept>
 #include <cstdlib>
@@ -39,38 +37,6 @@ std::string loadFile(const std::string& path)
     std::stringstream ss;
     ss << file.rdbuf();
     return ss.str();
-}
-
-GLuint loadTexture(const std::string& path)
-{
-    GLuint textureID;
-    glGenTextures(1, &textureID);
-    glBindTexture(GL_TEXTURE_2D, textureID);
-
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-    stbi_set_flip_vertically_on_load(true);
-
-    int width, height, nrChannels;
-    unsigned char* data = stbi_load(path.c_str(), &width, &height, &nrChannels, 4);
-    if (data)
-    {
-        constexpr GLenum format = GL_RGBA;
-
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-
-        glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
-
-        glGenerateMipmap(GL_TEXTURE_2D);
-        stbi_image_free(data);
-    }
-    else throw std::runtime_error("Cannot load " + path);
-
-    glBindTexture(GL_TEXTURE_2D, 0);
-    return textureID;
 }
 
 GLuint createShader(GLenum type, const char* source)
@@ -135,79 +101,6 @@ GLuint buildProgram(const std::string& vsPath, const std::string& fsPath)
 }
 
 
-struct Part
-{
-    GLuint vao, vbo;
-    GLsizei count;
-    GLuint texture, normalMap;
-    sf::Vector3f diffuse, emission;
-};
-
-using Object = std::vector<Part>;
-
-Part upload(const Mesh& mesh)
-{
-    Part part{};
-    const auto& material = mesh.material;
-    part.diffuse = material.diffuse;
-    part.emission = material.emission;
-    if (!material.diffuseMap.empty()) part.texture = loadTexture(material.diffuseMap);
-    if (!material.normalMap.empty()) part.normalMap = loadTexture(material.normalMap);
-
-    part.count = static_cast<GLsizei>(mesh.vertices.size());
-    glGenVertexArrays(1, &part.vao);
-    glBindVertexArray(part.vao);
-    glGenBuffers(1, &part.vbo);
-    glBindBuffer(GL_ARRAY_BUFFER, part.vbo);
-    glBufferData(GL_ARRAY_BUFFER, mesh.vertices.size() * sizeof(Vertex),
-                 mesh.vertices.data(), GL_STATIC_DRAW);
-    auto attribute = [](GLuint id, int count, size_t offset) {
-        glVertexAttribPointer(id, count, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                              reinterpret_cast<void*>(offset));
-        glEnableVertexAttribArray(id);
-    };
-    attribute(0, 3, offsetof(Vertex, position));
-    attribute(1, 2, offsetof(Vertex, uv));
-    attribute(2, 3, offsetof(Vertex, normal));
-    return part;
-}
-
-Object loadObject(const std::string& path, sf::Vector3f offset, float scale,
-                  float yaw = 0, bool zUp = false)
-{
-    auto model = loadObj("assets/" + path);
-    Object object;
-    const float c = std::cos(yaw), s = std::sin(yaw);
-    auto rotate = [=](sf::Vector3f v) {
-        if (zUp) v = {v.x, v.z, -v.y};
-        return sf::Vector3f{c*v.x + s*v.z, v.y, -s*v.x + c*v.z};
-    };
-    for (auto& mesh : model.meshes)
-    {
-        for (auto& v : mesh.vertices)
-        {
-            v.position = offset + rotate(v.position) * scale;
-            v.normal = rotate(v.normal);
-        }
-        object.push_back(upload(mesh));
-    }
-    return object;
-}
-
-void draw(GLuint program, const Part& part)
-{
-    glBindVertexArray(part.vao);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, part.texture);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, part.normalMap);
-    glUniform1i(glGetUniformLocation(program, "hasTexture"), part.texture != 0);
-    glUniform1i(glGetUniformLocation(program, "hasNormalMap"), part.normalMap != 0);
-    glUniform3f(glGetUniformLocation(program, "diffuse"), part.diffuse.x, part.diffuse.y, part.diffuse.z);
-    glUniform3f(glGetUniformLocation(program, "emission"), part.emission.x, part.emission.y, part.emission.z);
-    glDrawArrays(GL_TRIANGLES, 0, part.count);
-}
-
 struct Airship
 {
     sf::Vector3f position{0, 5, 10};
@@ -229,19 +122,6 @@ struct Airship
     }
 };
 
-Object makeGround()
-{
-    Mesh mesh;
-    mesh.material.diffuseMap = "assets/snow.png";
-    auto corner = [](float x, float z) {
-        return Vertex{{x, -0.02f, z}, {x / 10.f, z / 10.f}, {0, 1, 0}};
-    };
-    const auto a = corner(-500, -500), b = corner(-500, 500);
-    const auto c = corner(500, 500), d = corner(500, -500);
-    mesh.vertices = {a, b, c, a, c, d};
-    return {upload(mesh)};
-}
-
 int main(int argc, char** argv) try
 {
     if (argc > 0) std::filesystem::current_path(std::filesystem::absolute(argv[0]).parent_path());
@@ -252,6 +132,7 @@ int main(int argc, char** argv) try
     sf::Window window(sf::VideoMode({1152, 768}), "Task 3 - Winter",
                       sf::Style::Default, sf::State::Windowed, settings);
     window.setVerticalSyncEnabled(true);
+    window.setKeyRepeatEnabled(false);
     glewExperimental = GL_TRUE;
     if (glewInit() != GLEW_OK) return 1;
     while (glGetError() != GL_NO_ERROR) {}
@@ -265,22 +146,13 @@ int main(int argc, char** argv) try
     glUniform1i(glGetUniformLocation(program, "uNormalMap"), 1);
     const GLint aspectLocation = glGetUniformLocation(program, "aspect");
 
-    const GLint offsetLocation = glGetUniformLocation(program, "offset");
-    const GLint yawLocation = glGetUniformLocation(program, "yaw");
     const GLint viewLocation = glGetUniformLocation(program, "view");
 
-    const Object ground = makeGround();
-    const Object airship = loadObject("vintage_airship/vintage_airship.obj", {}, 0.154f,
-                                       std::numbers::pi_v<float>);
-    const Object scene[] = {
-        loadObject("gift/gift.obj", {-0.75f, 0.55f, 1.65f}, 0.5f, -0.4f),
-        loadObject("snowy_wooden_hut/snowy_wooden_hut.obj", {2.35f, 0.1f, 0}, 0.53f, -0.45f),
-        loadObject("christmas-tree-3d-scan/Christmas Tree Color mm.obj",
-                   {-3.25f, 0, 0.8f}, 0.00255f, 0, true)
-    };
-
+    SceneRenderer renderer(program);
+    World world(std::random_device{}());
     Airship ship;
     sf::Clock clock;
+    bool aiming = false;
     bool running = true;
     while (running)
     {
@@ -289,8 +161,11 @@ int main(int argc, char** argv) try
             if (event->is<sf::Event::Closed>())
                 running = false;
             if (auto key = event->getIf<sf::Event::KeyPressed>())
-                if (key->code == sf::Keyboard::Key::Escape)
-                    running = false;
+            {
+                if (key->code == sf::Keyboard::Key::Escape) running = false;
+                if (key->code == sf::Keyboard::Key::V) aiming = !aiming;
+                if (key->code == sf::Keyboard::Key::R) world.generate(std::random_device{}());
+            }
         }
 
         const float dt = std::min(clock.restart().asSeconds(), 0.1f);
@@ -303,10 +178,12 @@ int main(int argc, char** argv) try
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         const sf::Vector3f up{0, 1, 0};
-        const auto camera = ship.position - ship.forward() * 10.f + up * 9.f;
-        const auto target = ship.position + ship.forward() * 4.f;
-        const auto forward = (target - camera).normalized();
-        const auto right = forward.cross(up).normalized();
+        const auto heading = ship.forward();
+        const auto camera = aiming ? ship.position - up * 0.65f
+                                   : ship.position - heading * 10.f + up * 9.f;
+        const auto forward = aiming ? -up : (ship.position + heading * 4.f - camera).normalized();
+
+        const auto right = heading.cross(up);
         const auto cameraUp = right.cross(forward);
         const float view[] = {
             right.x, cameraUp.x, -forward.x, 0,
@@ -316,33 +193,11 @@ int main(int argc, char** argv) try
         };
         glUniformMatrix4fv(viewLocation, 1, GL_FALSE, view);
 
-        glUniform3f(offsetLocation, 0, 0, 0);
-        glUniform1f(yawLocation, 0);
-        draw(program, ground.front());
-        for (const auto& object : scene)
-            for (const auto& part : object)
-                draw(program, part);
-
-        glUniform3f(offsetLocation, ship.position.x, ship.position.y, ship.position.z);
-        glUniform1f(yawLocation, ship.yaw);
-        for (const auto& part : airship)
-            draw(program, part);
+        renderer.render(world, ship.position, ship.yaw);
         checkError();
         window.display();
     }
 
-    auto release = [](const Object& object) {
-        for (const auto& part : object)
-        {
-            glDeleteBuffers(1, &part.vbo);
-            glDeleteVertexArrays(1, &part.vao);
-            glDeleteTextures(1, &part.texture);
-            glDeleteTextures(1, &part.normalMap);
-        }
-    };
-    release(ground);
-    release(airship);
-    for (const auto& object : scene) release(object);
     glDeleteProgram(program);
 }
 catch (const std::exception& e)
