@@ -8,6 +8,8 @@ uniform float aspect;
 uniform mat4 view;
 uniform vec3 offset;
 uniform float yaw;
+uniform float windTime;
+uniform float treeHeight;
 out vec2 texCoord;
 out vec3 worldNormal;
 
@@ -18,6 +20,17 @@ void main()
     mat3 rotation = mat3(c, 0, -s, 0, 1, 0, s, 0, c);
     worldNormal = rotation * normal;
     worldPosition = rotation * position + offset;
+
+    if (treeHeight > 0.0)
+    {
+        float phase = dot(offset.xz, vec2(0.21, 0.13));
+        float wind = 0.035 * sin(1.6 * windTime - phase)
+                   + 0.009 * sin(2.9 * windTime - 1.4 * phase);
+        vec2 bend = vec2(1.0, 0.35) * wind;
+        float h = max(position.y, 0.0) / treeHeight;
+        worldPosition.xz += bend * treeHeight * h * h;
+        worldNormal.y -= 2.0 * h * dot(bend, worldNormal.xz);
+    }
 
     float nearPlane = 0.03;
     float farPlane = 250.0;

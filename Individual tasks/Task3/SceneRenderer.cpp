@@ -1,3 +1,4 @@
+#include <SFML/System/Time.hpp>
 #include "SceneRenderer.h"
 #include "ObjLoader.h"
 #define STB_IMAGE_IMPLEMENTATION
@@ -155,7 +156,9 @@ SceneRenderer::SceneRenderer(GLuint program)
     : program(program),
       offsetLocation(glGetUniformLocation(program, "offset")),
       yawLocation(glGetUniformLocation(program, "yaw")),
-      lightsLocation(glGetUniformLocation(program, "lampPositions[0]"))
+      lightsLocation(glGetUniformLocation(program, "lampPositions[0]")),
+      timeLocation(glGetUniformLocation(program, "windTime")),
+      treeHeightLocation(glGetUniformLocation(program, "treeHeight"))
 {
     ground = makeGround();
     airship = loadObject("vintage_airship/vintage_airship.obj", {}, 0.154f, std::numbers::pi_v<float>);
@@ -179,10 +182,11 @@ SceneRenderer::SceneRenderer(GLuint program)
     decorations.emplace(Carousel, loadObject("decorations/carousel/carousel.obj", {}, 0.65f));
 }
 
-void SceneRenderer::drawObject(const Object& model, sf::Vector3f position, float yaw) const
+void SceneRenderer::drawObject(const Object& model, sf::Vector3f position, float yaw, float treeHeight) const
 {
     glUniform3f(offsetLocation, position.x, position.y, position.z);
     glUniform1f(yawLocation, yaw);
+    glUniform1f(treeHeightLocation, treeHeight);
     for (const auto& part : model)
         draw(program, part);
 }
@@ -199,8 +203,9 @@ void SceneRenderer::render(const World& world, sf::Vector3f shipPosition, float 
     }
     glUniform3fv(lightsLocation, World::houseCount, lights.data());
 
+    glUniform1f(timeLocation, windClock.getElapsedTime().asSeconds());
     drawObject(ground);
-    drawObject(tree);
+    drawObject(tree, {}, 0, 5.76f);
     drawObject(gift);
     for (const auto& h : world.houses())
     {
@@ -208,7 +213,8 @@ void SceneRenderer::render(const World& world, sf::Vector3f shipPosition, float 
         drawObject(lamp, h.position, h.yaw);
     }
     for (const auto& [type, placement] : world.decorations())
-        drawObject(decorations.at(type), placement.position, placement.yaw);
+        drawObject(decorations.at(type), placement.position, placement.yaw,
+                   type == DecorationType::Tree ? 2.84f : 0.f);
     drawObject(airship, shipPosition, shipYaw);
 }
 
