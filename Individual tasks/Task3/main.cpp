@@ -3,6 +3,9 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 #include <cmath>
+#include <algorithm>
+#include <numbers>
+#include <SFML/System/Clock.hpp>
 #include "ObjLoader.h"
 #include <filesystem>
 #include <stdexcept>
@@ -169,7 +172,6 @@ Part upload(const Mesh& mesh)
     return part;
 }
 
-.
 Object loadObject(const std::string& path, sf::Vector3f offset, float scale,
                   float yaw = 0, bool zUp = false)
 {
@@ -206,6 +208,40 @@ void draw(GLuint program, const Part& part)
     glDrawArrays(GL_TRIANGLES, 0, part.count);
 }
 
+struct Airship
+{
+    sf::Vector3f position{0, 5, 10};
+    float yaw = 0;
+
+    sf::Vector3f forward() const
+    {
+        return {-std::sin(yaw), 0, -std::cos(yaw)};
+    }
+
+    void update(float dt)
+    {
+        using Key = sf::Keyboard::Key;
+        auto pressed = [](Key key) { return sf::Keyboard::isKeyPressed(key); };
+        yaw += (pressed(Key::A) - pressed(Key::D)) * 1.5f * dt;
+        position += forward() * ((pressed(Key::W) - pressed(Key::S)) * 6.f * dt);
+        position.y += (pressed(Key::E) - pressed(Key::Q)) * 3.f * dt;
+        position.y = std::clamp(position.y, 0.7f, 35.f);
+    }
+};
+
+Object makeGround()
+{
+    Mesh mesh;
+    mesh.material.diffuseMap = "assets/snow.png";
+    auto corner = [](float x, float z) {
+        return Vertex{{x, -0.02f, z}, {x / 10.f, z / 10.f}, {0, 1, 0}};
+    };
+    const auto a = corner(-500, -500), b = corner(-500, 500);
+    const auto c = corner(500, 500), d = corner(500, -500);
+    mesh.vertices = {a, b, c, a, c, d};
+    return {upload(mesh)};
+}
+
 int main(int argc, char** argv) try
 {
     if (argc > 0) std::filesystem::current_path(std::filesystem::absolute(argv[0]).parent_path());
@@ -229,14 +265,22 @@ int main(int argc, char** argv) try
     glUniform1i(glGetUniformLocation(program, "uNormalMap"), 1);
     const GLint aspectLocation = glGetUniformLocation(program, "aspect");
 
+    const GLint offsetLocation = glGetUniformLocation(program, "offset");
+    const GLint yawLocation = glGetUniformLocation(program, "yaw");
+    const GLint viewLocation = glGetUniformLocation(program, "view");
+
+    const Object ground = makeGround();
+    const Object airship = loadObject("vintage_airship/vintage_airship.obj", {}, 0.154f,
+                                       std::numbers::pi_v<float>);
     const Object scene[] = {
         loadObject("gift/gift.obj", {-0.75f, 0.55f, 1.65f}, 0.5f, -0.4f),
         loadObject("snowy_wooden_hut/snowy_wooden_hut.obj", {2.35f, 0.1f, 0}, 0.53f, -0.45f),
-        loadObject("vintage_airship/vintage_airship.obj", {1.5f, 5.2f, 0}, 0.154f, 1.25f),
         loadObject("christmas-tree-3d-scan/Christmas Tree Color mm.obj",
                    {-3.25f, 0, 0.8f}, 0.00255f, 0, true)
     };
 
+    Airship ship;
+    sf::Clock clock;
     bool running = true;
     while (running)
     {
@@ -249,21 +293,45 @@ int main(int argc, char** argv) try
                     running = false;
         }
 
+        const float dt = std::min(clock.restart().asSeconds(), 0.1f);
+        if (window.hasFocus()) ship.update(dt);
+
         const auto [width, height] = window.getSize();
         if (!width || !height) continue;
         glViewport(0, 0, width, height);
         glUniform1f(aspectLocation, static_cast<float>(width) / height);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+        const sf::Vector3f up{0, 1, 0};
+        const auto camera = ship.position - ship.forward() * 10.f + up * 9.f;
+        const auto target = ship.position + ship.forward() * 4.f;
+        const auto forward = (target - camera).normalized();
+        const auto right = forward.cross(up).normalized();
+        const auto cameraUp = right.cross(forward);
+        const float view[] = {
+            right.x, cameraUp.x, -forward.x, 0,
+            right.y, cameraUp.y, -forward.y, 0,
+            right.z, cameraUp.z, -forward.z, 0,
+            -right.dot(camera), -cameraUp.dot(camera), forward.dot(camera), 1
+        };
+        glUniformMatrix4fv(viewLocation, 1, GL_FALSE, view);
+
+        glUniform3f(offsetLocation, 0, 0, 0);
+        glUniform1f(yawLocation, 0);
+        draw(program, ground.front());
         for (const auto& object : scene)
             for (const auto& part : object)
                 draw(program, part);
+
+        glUniform3f(offsetLocation, ship.position.x, ship.position.y, ship.position.z);
+        glUniform1f(yawLocation, ship.yaw);
+        for (const auto& part : airship)
+            draw(program, part);
         checkError();
         window.display();
     }
 
-    for (const auto& object : scene)
-    {
+    auto release = [](const Object& object) {
         for (const auto& part : object)
         {
             glDeleteBuffers(1, &part.vbo);
@@ -271,7 +339,10 @@ int main(int argc, char** argv) try
             glDeleteTextures(1, &part.texture);
             glDeleteTextures(1, &part.normalMap);
         }
-    }
+    };
+    release(ground);
+    release(airship);
+    for (const auto& object : scene) release(object);
     glDeleteProgram(program);
 }
 catch (const std::exception& e)

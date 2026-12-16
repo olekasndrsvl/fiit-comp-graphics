@@ -31,7 +31,13 @@ void main()
 {
     vec3 albedo = diffuse;
     if (hasTexture) albedo *= texture(uTexture, texCoord).rgb;
-    vec3 light = normalize(vec3(-0.45, 0.85, 0.65));
+    vec3 light = normalize(vec3(-0.75, 0.38, 0.55));
     float intensity = max(dot(surfaceNormal(), light), 0.0);
-    color = vec4(albedo * (0.36 + 0.75 * intensity) + emission, 1.0);
+    vec3 ambient = vec3(0.19, 0.25, 0.43);
+    vec3 sunlight = vec3(0.46, 0.30, 0.29);
+    vec3 lit = albedo * (ambient + sunlight * intensity) + emission;
+
+    float depth = 1.0 / gl_FragCoord.w;
+    float fog = smoothstep(18.0, 85.0, depth);
+    color = vec4(mix(lit, vec3(0.13, 0.21, 0.32), fog), 1.0);
 }
