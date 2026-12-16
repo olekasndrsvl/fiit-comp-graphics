@@ -1,41 +1,78 @@
 #include <GL/glew.h>
 #include <SFML/Window.hpp>
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#include <algorithm>
+#include "ObjLoader.h"
+#include <filesystem>
+#include <stdexcept>
+#include <cstdlib>
+#include <cstddef>
 #include <iostream>
-
-const char* vertexSource = R"(
-    #version 330 core
-    in vec2 coord;
-
-    void main()
-    {
-        gl_Position = vec4(coord[0] / 2 + 0.5, coord[1]/2 + 0.5,  0.0, 1.0);
-    }
-)";
-
-const char* fragmentSource = R"(
-    #version 330 core
-    out vec4 color;
-
-    void main()
-    {
-        color = vec4(0.0, 1.0, 0.0, 1.0);
-    }
-)";
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
 
 
 void checkError()
 {
-    if (GLenum error = glGetError())
+    if (const GLenum error = glGetError())
     {
         std::cerr << "OpenGL error: " << error << '\n';
         std::exit(1);
     }
 }
 
+std::string loadFile(const std::string& path)
+{
+    std::ifstream file(path);
+    if (!file)
+    {
+        std::cerr << "Cannot open file: " << path << '\n';
+        std::exit(1);
+    }
+
+    std::stringstream ss;
+    ss << file.rdbuf();
+    return ss.str();
+}
+
+GLuint loadTexture(const std::string& path)
+{
+    GLuint textureID;
+    glGenTextures(1, &textureID);
+    glBindTexture(GL_TEXTURE_2D, textureID);
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    stbi_set_flip_vertically_on_load(true);
+
+    int width, height, nrChannels;
+    unsigned char* data = stbi_load(path.c_str(), &width, &height, &nrChannels, 0);
+    if (data)
+    {
+        GLenum format = (nrChannels == 4) ? GL_RGBA : GL_RGB;
+
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+        glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
+
+        glGenerateMipmap(GL_TEXTURE_2D);
+        stbi_image_free(data);
+    }
+    else throw std::runtime_error("Cannot load " + path);
+
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return textureID;
+}
 
 GLuint createShader(GLenum type, const char* source)
 {
-    GLuint shader = glCreateShader(type);
+    const GLuint shader = glCreateShader(type);
     checkError();
 
     glShaderSource(shader, 1, &source, nullptr);
@@ -44,11 +81,11 @@ GLuint createShader(GLenum type, const char* source)
     glCompileShader(shader);
     checkError();
 
-    GLint success;
+    GLint success = GL_FALSE;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
     checkError();
 
-    if (!success)
+    if (success == GL_FALSE)
     {
         char log[1024];
         glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
@@ -59,125 +96,141 @@ GLuint createShader(GLenum type, const char* source)
     return shader;
 }
 
-int main()
+GLuint buildProgram(const std::string& vsPath, const std::string& fsPath)
 {
-    sf::ContextSettings settings;
-    settings.majorVersion = 3;
-    settings.minorVersion = 3;
+    const GLuint vs = createShader(GL_VERTEX_SHADER,   loadFile(vsPath).c_str());
+    const GLuint fs = createShader(GL_FRAGMENT_SHADER, loadFile(fsPath).c_str());
 
-    sf::Window window(
-        sf::VideoMode({600, 600}),
-        "Green triangle",
-        sf::Style::Default,
-        sf::State::Windowed,
-        settings
-    );
-
-    glewExperimental = GL_TRUE;
-
-    if (glewInit() != GLEW_OK)
-        return 1;
-
-    while (glGetError() != GL_NO_ERROR) {}
-
-
-    GLuint vertex = createShader(GL_VERTEX_SHADER, vertexSource);
-    GLuint fragment = createShader(GL_FRAGMENT_SHADER, fragmentSource);
-
-
-    GLuint program = glCreateProgram();
+    const GLuint program = glCreateProgram();
     checkError();
 
-    glAttachShader(program, vertex);
+    glAttachShader(program, vs);
     checkError();
-
-    glAttachShader(program, fragment);
+    glAttachShader(program, fs);
     checkError();
 
     glLinkProgram(program);
     checkError();
 
-    GLint success;
+    GLint success = GL_FALSE;
     glGetProgramiv(program, GL_LINK_STATUS, &success);
     checkError();
-
-    if (!success)
+    if (success == GL_FALSE)
     {
         char log[1024];
         glGetProgramInfoLog(program, sizeof(log), nullptr, log);
         std::cerr << log << '\n';
-        return 1;
+        std::exit(1);
     }
 
-    glDeleteShader(vertex);
+    glDeleteShader(vs);
+    checkError();
+    glDeleteShader(fs);
     checkError();
 
-    glDeleteShader(fragment);
-    checkError();
+    return program;
+}
 
-    GLint coord = glGetAttribLocation(program, "coord");
-    checkError();
+struct Object
+{
+    GLuint vao, vbo, texture;
+    GLsizei vertexCount;
+    sf::Vector3f offset;
+};
 
-    if (coord == -1)
-        return 1;
-
-
-    float triangle[] = {
-        -1.0f, -1.0f,
-         0.0f,  1.0f,
-         1.0f, -1.0f
+Object loadObject(const std::string& model, const std::string& texture, sf::Vector3f offset)
+{
+    const auto vertices = loadObj("assets/" + model + ".obj");
+    Object object{};
+    object.offset = offset;
+    object.vertexCount = static_cast<GLsizei>(vertices.size());
+    object.texture = loadTexture("assets/" + texture + ".png");
+    glGenVertexArrays(1, &object.vao);
+    glBindVertexArray(object.vao);
+    glGenBuffers(1, &object.vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, object.vbo);
+    glBufferData(GL_ARRAY_BUFFER, vertices.size()*sizeof(Vertex), vertices.data(), GL_STATIC_DRAW);
+    auto attribute = [](GLuint id, int count, size_t offset) {
+        glVertexAttribPointer(id, count, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                              reinterpret_cast<void*>(offset));
+        glEnableVertexAttribArray(id);
     };
+    attribute(0, 3, offsetof(Vertex, position));
+    attribute(1, 2, offsetof(Vertex, uv));
+    attribute(2, 3, offsetof(Vertex, normal));
+    return object;
+}
+int main(int argc, char** argv) try
+{
+    if (argc > 0) std::filesystem::current_path(std::filesystem::absolute(argv[0]).parent_path());
+    sf::ContextSettings settings;
+    settings.depthBits = 24;
+    settings.majorVersion = 3;
+    settings.minorVersion = 3;
+    sf::Window window(sf::VideoMode({1152, 768}), "Lab 14",
+                      sf::Style::Default, sf::State::Windowed, settings);
+    window.setVerticalSyncEnabled(true);
+    glewExperimental = GL_TRUE;
+    if (glewInit() != GLEW_OK) return 1;
+    while (glGetError() != GL_NO_ERROR) {}
+    glEnable(GL_DEPTH_TEST);
+    glClearColor(.09f, .14f, .19f, 1);
 
-    GLuint vbo;
-
-    glGenBuffers(1, &vbo);
-    checkError();
-
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    checkError();
-
-    glBufferData(GL_ARRAY_BUFFER, sizeof(triangle),
-                 triangle, GL_STATIC_DRAW);
-    checkError();
-
-    glEnableVertexAttribArray(coord);
-    checkError();
-
-    glVertexAttribPointer(coord, 2, GL_FLOAT,
-                          GL_FALSE, 0, nullptr);
-    checkError();
-
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    checkError();
-
-    glClearColor(0, 0, 0, 1);
-    checkError();
-
+    GLuint program = buildProgram("assets/model.vert", "assets/model.frag");
     glUseProgram(program);
-    checkError();
+    glActiveTexture(GL_TEXTURE0);
+    glUniform1i(glGetUniformLocation(program, "uTexture"), 0);
+    const GLint offsetLocation = glGetUniformLocation(program, "offset");
+    const GLint aspectLocation = glGetUniformLocation(program, "aspect");
 
-    while (window.isOpen())
+    const Object scene[] = {
+        loadObject("table",  "table",  {0, 0, 0}),
+        loadObject("plate",  "plate",  {-0.55f, 0, 0.6f}),
+        loadObject("donut",  "icing",  {-0.55f, 0.41f, 0.6f}),
+        loadObject("mug",    "mug",    {1.15f, 0, -0.65f}),
+        loadObject("coffee", "coffee", {1.15f, 0, -0.65f}),
+        loadObject("orange", "orange", {1.55f, 0, 0.95f}),
+        loadObject("vase",   "vase",   {-1.65f, 0, -1.25f})
+    };
+    bool running = true;
+    while (running)
     {
-        while (const auto event = window.pollEvent())
+        while (auto event = window.pollEvent())
         {
             if (event->is<sf::Event::Closed>())
-                window.close();
+                running = false;
+            if (auto key = event->getIf<sf::Event::KeyPressed>())
+                if (key->code == sf::Keyboard::Key::Escape)
+                    running = false;
         }
 
-        if (!window.isOpen())
-            break;
+        const auto [width, height] = window.getSize();
+        if (!width || !height) continue;
+        glViewport(0, 0, width, height);
+        glUniform1f(aspectLocation, static_cast<float>(width) / height);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        glClear(GL_COLOR_BUFFER_BIT);
+        for (const Object& object : scene)
+        {
+            glBindVertexArray(object.vao);
+            glBindTexture(GL_TEXTURE_2D, object.texture);
+            glUniform3f(offsetLocation, object.offset.x, object.offset.y, object.offset.z);
+            glDrawArrays(GL_TRIANGLES, 0, object.vertexCount);
+        }
         checkError();
-
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        checkError();
-
         window.display();
     }
 
-    glDeleteBuffers(1, &vbo);
+    for (const Object& object : scene)
+    {
+        glDeleteBuffers(1, &object.vbo);
+        glDeleteVertexArrays(1, &object.vao);
+        glDeleteTextures(1, &object.texture);
+    }
     glDeleteProgram(program);
-
-    return 0;
+}
+catch (const std::exception& e)
+{
+    std::cerr << e.what() << '\n';
+    return 1;
 }

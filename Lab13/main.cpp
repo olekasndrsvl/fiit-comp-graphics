@@ -148,6 +148,7 @@ int main(int argc, char** argv) try
 
     GLuint program = buildProgram("assets/model.vert", "assets/model.frag");
     glUseProgram(program);
+    const GLint aspectLocation = glGetUniformLocation(program, "aspect");
     const GLuint texture = loadTexture("assets/icing.png");
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture);
@@ -180,8 +181,9 @@ int main(int argc, char** argv) try
         }
 
         const auto [width, height] = window.getSize();
-        const auto side = std::min(width, height);
-        glViewport((width - side) / 2, (height - side) / 2, side, side);
+        if (!width || !height) continue;
+        glViewport(0, 0, width, height);
+        glUniform1f(aspectLocation, static_cast<float>(width) / height);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
         checkError();
