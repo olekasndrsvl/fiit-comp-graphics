@@ -16,7 +16,7 @@ find_package(SFML 3 CONFIG REQUIRED COMPONENTS Window System)
 find_package(OpenGL REQUIRED)
 find_package(GLEW REQUIRED)
 
-add_executable(Task3 main.cpp)
+add_executable(Task3 main.cpp ObjLoader.cpp)
 
 target_link_libraries(Task3 PRIVATE
         SFML::Window
