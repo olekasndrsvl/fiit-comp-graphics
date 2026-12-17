@@ -12,7 +12,7 @@ public:
     SceneRenderer(const SceneRenderer&) = delete;
     SceneRenderer& operator=(const SceneRenderer&) = delete;
     void setWorld(const World& world);
-    void render(const Airship& ship, const Camera& camera, unsigned width, unsigned height) const;
+    void render(const World& world, const Airship& ship, const Camera& camera, unsigned width, unsigned height);
 
 private:
     struct Instances
@@ -20,7 +20,8 @@ private:
         GLuint vbo = 0;
         GLsizei count = 0;
     };
-    Instances buildings;
+    static void uploadInstances(Instances& group, const std::vector<Placement>& placements);
+    Instances buildings, presents;
     std::unordered_map<DecorationType, Instances> groups;
 
     sf::Clock windClock;
@@ -41,7 +42,7 @@ private:
     const GLint diffuseLocation = program.location("diffuse");
     const GLint emissionLocation = program.location("emission");
 
-    Object ground, airship, tree, gift, house, lamp;
+    Object ground, airship, tree, gift, parcel, house, lamp;
     std::unordered_map<DecorationType, Object> decorations;
 
     void bindPart(const Part& part) const;

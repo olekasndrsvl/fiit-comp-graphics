@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <iostream>
 #include <random>
+#include <string>
 #include <stdexcept>
 
 FlightInput readInput()
@@ -25,7 +26,7 @@ int main(int argc, char** argv) try
     settings.depthBits = 24;
     settings.majorVersion = 3;
     settings.minorVersion = 3;
-    sf::Window window(sf::VideoMode({1152, 768}), "Task 3 - Winter",
+    sf::Window window(sf::VideoMode({1152, 768}), "Task 3 - Winter | Delivered: 0",
                       sf::Style::Default, sf::State::Windowed, settings);
     window.setVerticalSyncEnabled(true);
     window.setKeyRepeatEnabled(false);
@@ -38,6 +39,7 @@ int main(int argc, char** argv) try
     renderer.setWorld(world);
     Airship ship;
     sf::Clock clock;
+    std::size_t displayedCount = 0;
     bool aiming = false;
     bool running = true;
     while (running)
@@ -49,6 +51,8 @@ int main(int argc, char** argv) try
             if (auto key = event->getIf<sf::Event::KeyPressed>())
             {
                 if (key->code == sf::Keyboard::Key::Escape) running = false;
+                if (key->code == sf::Keyboard::Key::Space)
+                    world.dropParcel(ship.position, ship.yaw);
                 if (key->code == sf::Keyboard::Key::V) aiming = !aiming;
                 if (key->code == sf::Keyboard::Key::R)
                 {
@@ -61,9 +65,16 @@ int main(int argc, char** argv) try
         const float dt = std::min(clock.restart().asSeconds(), 0.1f);
         if (window.hasFocus()) ship.update(readInput(), dt);
 
+        world.updateParcels(dt);
+        if (displayedCount != world.gifts().size())
+        {
+            displayedCount = world.gifts().size();
+            window.setTitle("Task 3 | Delivered: " + std::to_string(displayedCount));
+        }
+
         const auto [width, height] = window.getSize();
         if (!width || !height) continue;
-        renderer.render(ship, ship.camera(aiming), width, height);
+        renderer.render(world, ship, ship.camera(aiming), width, height);
         window.display();
     }
 

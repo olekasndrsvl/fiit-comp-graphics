@@ -19,6 +19,7 @@ find_package(GLEW REQUIRED)
 add_executable(Task3
     main.cpp
     game/Airship.cpp
+    game/Delivery.cpp
     game/World.cpp
     render/ObjLoader.cpp
     render/GpuAssets.cpp
