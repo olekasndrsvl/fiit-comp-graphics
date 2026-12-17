@@ -1,0 +1,13 @@
+newmtl Material.006
+Kd 1 1 1
+map_Kd parcel_0.png
+newmtl Material.002
+Kd 0.17889499999999997 0.04871769999999999 0.01687279999999999
+newmtl Material.003
+Kd 1 1 1
+map_Kd parcel_1.png
+newmtl Material.001
+Kd 0.15650899999999995 0.04660409999999997 0.017056299999999996
+newmtl Material.007
+Kd 1 1 1
+map_Kd parcel_2.png

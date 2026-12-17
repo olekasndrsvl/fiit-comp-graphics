@@ -139,17 +139,20 @@ int main(int argc, char** argv) try
     glEnable(GL_DEPTH_TEST);
     glClearColor(.13f, .21f, .32f, 1);
 
-    GLuint program = buildProgram("assets/model.vert", "assets/model.frag");
+    GLuint program = buildProgram("shaders/model.vert", "shaders/model.frag");
     glUseProgram(program);
     glActiveTexture(GL_TEXTURE0);
     glUniform1i(glGetUniformLocation(program, "uTexture"), 0);
     glUniform1i(glGetUniformLocation(program, "uNormalMap"), 1);
     const GLint aspectLocation = glGetUniformLocation(program, "aspect");
 
-    const GLint viewLocation = glGetUniformLocation(program, "view");
+    const GLint positionLocation = glGetUniformLocation(program, "cameraPosition");
+    const GLint targetLocation = glGetUniformLocation(program, "cameraTarget");
+    const GLint upLocation = glGetUniformLocation(program, "cameraUp");
 
     SceneRenderer renderer(program);
     World world(std::random_device{}());
+    renderer.setWorld(world);
     Airship ship;
     sf::Clock clock;
     bool aiming = false;
@@ -164,7 +167,11 @@ int main(int argc, char** argv) try
             {
                 if (key->code == sf::Keyboard::Key::Escape) running = false;
                 if (key->code == sf::Keyboard::Key::V) aiming = !aiming;
-                if (key->code == sf::Keyboard::Key::R) world.generate(std::random_device{}());
+                if (key->code == sf::Keyboard::Key::R)
+                {
+                    world.generate(std::random_device{}());
+                    renderer.setWorld(world);
+                }
             }
         }
 
@@ -181,19 +188,13 @@ int main(int argc, char** argv) try
         const auto heading = ship.forward();
         const auto camera = aiming ? ship.position - up * 0.65f
                                    : ship.position - heading * 10.f + up * 9.f;
-        const auto forward = aiming ? -up : (ship.position + heading * 4.f - camera).normalized();
+        const auto target = aiming ? camera - up : ship.position + heading * 4.f;
+        const auto cameraUp = aiming ? heading : up;
+        glUniform3f(positionLocation, camera.x, camera.y, camera.z);
+        glUniform3f(targetLocation, target.x, target.y, target.z);
+        glUniform3f(upLocation, cameraUp.x, cameraUp.y, cameraUp.z);
 
-        const auto right = heading.cross(up);
-        const auto cameraUp = right.cross(forward);
-        const float view[] = {
-            right.x, cameraUp.x, -forward.x, 0,
-            right.y, cameraUp.y, -forward.y, 0,
-            right.z, cameraUp.z, -forward.z, 0,
-            -right.dot(camera), -cameraUp.dot(camera), forward.dot(camera), 1
-        };
-        glUniformMatrix4fv(viewLocation, 1, GL_FALSE, view);
-
-        renderer.render(world, ship.position, ship.yaw);
+        renderer.render(ship.position, ship.yaw);
         checkError();
         window.display();
     }

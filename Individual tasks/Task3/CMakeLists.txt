@@ -36,6 +36,8 @@ add_custom_command(TARGET Task3 POST_BUILD
 target_include_directories(Task3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../Lab12")
 add_custom_target(Task3Assets
     COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:Task3>/shaders"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:Task3>/assets"
 )
 add_dependencies(Task3 Task3Assets)

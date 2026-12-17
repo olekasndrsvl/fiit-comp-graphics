@@ -72,8 +72,7 @@ Part SceneRenderer::upload(const Mesh& mesh)
     return part;
 }
 
-Object SceneRenderer::loadObject(const std::string& path, sf::Vector3f offset, float scale,
-                  float yaw, bool zUp)
+Object SceneRenderer::loadObject(const std::string& path, sf::Vector3f offset, float scale, float yaw, bool zUp)
 {
     auto model = loadObj("assets/" + path);
     Object object;
@@ -94,7 +93,7 @@ Object SceneRenderer::loadObject(const std::string& path, sf::Vector3f offset, f
     return object;
 }
 
-static void draw(GLuint program, const Part& part)
+static void bindPart(GLuint program, const Part& part)
 {
     glBindVertexArray(part.vao);
     glActiveTexture(GL_TEXTURE0);
@@ -105,7 +104,6 @@ static void draw(GLuint program, const Part& part)
     glUniform1i(glGetUniformLocation(program, "hasNormalMap"), part.normalMap != 0);
     glUniform3f(glGetUniformLocation(program, "diffuse"), part.diffuse.x, part.diffuse.y, part.diffuse.z);
     glUniform3f(glGetUniformLocation(program, "emission"), part.emission.x, part.emission.y, part.emission.z);
-    glDrawArrays(GL_TRIANGLES, 0, part.count);
 }
 
 Object SceneRenderer::makeGround()
@@ -152,8 +150,36 @@ Mesh makeBulb()
 }
 }
 
+namespace
+{
+struct Instance
+{
+    sf::Vector3f offset;
+    float yaw;
+};
+
+void attachInstances(const Object& model, GLuint vbo)
+{
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    for (const auto& part : model)
+    {
+        glBindVertexArray(part.vao);
+        glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(Instance),
+                              reinterpret_cast<void*>(offsetof(Instance, offset)));
+        glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(Instance),
+                              reinterpret_cast<void*>(offsetof(Instance, yaw)));
+        for (GLuint id : {3u, 4u})
+        {
+            glEnableVertexAttribArray(id);
+            glVertexAttribDivisor(id, 1);
+        }
+    }
+}
+}
+
 SceneRenderer::SceneRenderer(GLuint program)
     : program(program),
+      instancedLocation(glGetUniformLocation(program, "instanced")),
       offsetLocation(glGetUniformLocation(program, "offset")),
       yawLocation(glGetUniformLocation(program, "yaw")),
       lightsLocation(glGetUniformLocation(program, "lampPositions[0]")),
@@ -180,6 +206,16 @@ SceneRenderer::SceneRenderer(GLuint program)
     lamp.push_back(upload(makeBulb()));
     add(Sleigh, "Vehicle_SantaSleigh", 1.f);
     decorations.emplace(Carousel, loadObject("decorations/carousel/carousel.obj", {}, 0.65f));
+
+    glGenBuffers(1, &buildings.vbo);
+    attachInstances(house, buildings.vbo);
+    attachInstances(lamp, buildings.vbo);
+    for (const auto& [type, model] : decorations)
+    {
+        auto& group = groups[type];
+        glGenBuffers(1, &group.vbo);
+        attachInstances(model, group.vbo);
+    }
 }
 
 void SceneRenderer::drawObject(const Object& model, sf::Vector3f position, float yaw, float treeHeight) const
@@ -188,11 +224,43 @@ void SceneRenderer::drawObject(const Object& model, sf::Vector3f position, float
     glUniform1f(yawLocation, yaw);
     glUniform1f(treeHeightLocation, treeHeight);
     for (const auto& part : model)
-        draw(program, part);
+    {
+        bindPart(program, part);
+        glDrawArrays(GL_TRIANGLES, 0, part.count);
+    }
 }
 
-void SceneRenderer::render(const World& world, sf::Vector3f shipPosition, float shipYaw) const
+void SceneRenderer::drawInstances(const Object& model, const Instances& instances, float treeHeight) const
 {
+    if (!instances.count) return;
+    glUniform1f(treeHeightLocation, treeHeight);
+    for (const auto& part : model)
+    {
+        bindPart(program, part);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, part.count, instances.count);
+    }
+}
+
+void SceneRenderer::setWorld(const World& world)
+{
+    auto uploadInstances = [](Instances& group, const std::vector<Instance>& data) {
+        group.count = static_cast<GLsizei>(data.size());
+        glBindBuffer(GL_ARRAY_BUFFER, group.vbo);
+        glBufferData(GL_ARRAY_BUFFER, data.size() * sizeof(Instance), data.data(), GL_STATIC_DRAW);
+    };
+
+    std::vector<Instance> houses;
+    for (const auto& h : world.houses())
+        houses.push_back({h.position, h.yaw});
+    uploadInstances(buildings, houses);
+
+    std::unordered_map<DecorationType, std::vector<Instance>> byType;
+    for (const auto& [type, placement] : world.decorations())
+        byType[type].push_back({placement.position, placement.yaw});
+    for (auto& [type, group] : groups)
+        uploadInstances(group, byType[type]);
+
+    glUseProgram(program);
     std::array<float, 3 * World::houseCount> lights{};
     for (int i = 0; i < World::houseCount; ++i)
     {
@@ -202,19 +270,21 @@ void SceneRenderer::render(const World& world, sf::Vector3f shipPosition, float 
         lights[3*i+2] = center.z;
     }
     glUniform3fv(lightsLocation, World::houseCount, lights.data());
+}
 
+void SceneRenderer::render(sf::Vector3f shipPosition, float shipYaw) const
+{
     glUniform1f(timeLocation, windClock.getElapsedTime().asSeconds());
+    glUniform1i(instancedLocation, GL_TRUE);
+    drawInstances(house, buildings);
+    drawInstances(lamp, buildings);
+    for (const auto& [type, group] : groups)
+        drawInstances(decorations.at(type), group, type == DecorationType::Tree ? 2.84f : 0.f);
+
+    glUniform1i(instancedLocation, GL_FALSE);
     drawObject(ground);
     drawObject(tree, {}, 0, 5.76f);
     drawObject(gift);
-    for (const auto& h : world.houses())
-    {
-        drawObject(house, h.position, h.yaw);
-        drawObject(lamp, h.position, h.yaw);
-    }
-    for (const auto& [type, placement] : world.decorations())
-        drawObject(decorations.at(type), placement.position, placement.yaw,
-                   type == DecorationType::Tree ? 2.84f : 0.f);
     drawObject(airship, shipPosition, shipYaw);
 }
 
@@ -231,6 +301,9 @@ SceneRenderer::~SceneRenderer()
         release(*object);
     for (const auto& [type, object] : decorations)
         release(object);
+    glDeleteBuffers(1, &buildings.vbo);
+    for (const auto& [type, group] : groups)
+        glDeleteBuffers(1, &group.vbo);
     for (const auto& [path, texture] : textures)
         glDeleteTextures(1, &texture);
 }

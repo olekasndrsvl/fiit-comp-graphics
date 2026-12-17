@@ -16,11 +16,16 @@ vec3 surfaceNormal()
     vec3 n = normalize(worldNormal);
     if (!hasNormalMap) return n;
 
+    vec3 sampleNormal = texture(uNormalMap, texCoord).rgb * 2.0 - 1.0;
+
+
     vec3 dx = dFdx(worldPosition), dy = dFdy(worldPosition);
     vec2 u = dFdx(texCoord), v = dFdy(texCoord);
-    vec3 sampleNormal = texture(uNormalMap, texCoord).rgb * 2.0 - 1.0;
+
     float det = u.x * v.y - u.y * v.x;
-    if (abs(det) < 1e-12) return n;
+    if (abs(det) < 1e-12)
+        return n;
+
     vec3 t = (dx * v.y - dy * u.y) / det;
     vec3 b = (dy * u.x - dx * v.x) / det;
     t = normalize(t - n * dot(t, n));
