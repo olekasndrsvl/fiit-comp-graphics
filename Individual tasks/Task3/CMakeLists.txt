@@ -16,7 +16,15 @@ find_package(SFML 3 CONFIG REQUIRED COMPONENTS Window System)
 find_package(OpenGL REQUIRED)
 find_package(GLEW REQUIRED)
 
-add_executable(Task3 main.cpp ObjLoader.cpp World.cpp SceneRenderer.cpp)
+add_executable(Task3
+    main.cpp
+    game/Airship.cpp
+    game/World.cpp
+    render/ObjLoader.cpp
+    render/GpuAssets.cpp
+    render/ShaderProgram.cpp
+    render/SceneRenderer.cpp
+)
 
 target_link_libraries(Task3 PRIVATE
         SFML::Window
@@ -33,7 +41,7 @@ add_custom_command(TARGET Task3 POST_BUILD
         COMMAND_EXPAND_LISTS
 )
 
-target_include_directories(Task3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../Lab12")
+target_include_directories(Task3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" third_party)
 add_custom_target(Task3Assets
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:Task3>/shaders"
