@@ -185,6 +185,11 @@ int main(int argc, char** argv) try
         glGetUniformLocation(program, "offset");
     const GLint aspectLocation = 
         glGetUniformLocation(program, "aspect");
+
+    const GLint lightDirectionLocation =
+        glGetUniformLocation(program, "lightDirection");
+    const GLint lightTypeLocation =
+        glGetUniformLocation(program, "lightType");
     const GLint lightingModelLocation =
         glGetUniformLocation(program, "lightingModel");
     const GLint lightIntensityLocation =
@@ -215,6 +220,10 @@ int main(int argc, char** argv) try
         loadObject("vase",   "vase",   {-1.65f, 0, -1.25f})
     };
 
+    // Направленный источник
+    sf::Vector3f lightDirection(1.0f, -1.0f, 0.0f);
+    int activeLight = 1;// точечный источник
+
     sf::Vector3f lightPosition(0.0f, 3.0f, 2.0f);
     const float lightSpeed = 0.15f;
 
@@ -236,6 +245,12 @@ int main(int argc, char** argv) try
 
                 switch (key->code)
                 {
+                case sf::Keyboard::Key::Num1:
+                    activeLight = 1;
+                    break;
+                case sf::Keyboard::Key::Num2:
+                    activeLight = 2;
+                    break;
                 case sf::Keyboard::Key::Num4:
                     lightingModel = 4;
                     break;
@@ -299,7 +314,14 @@ int main(int argc, char** argv) try
             glUniform3f(lightSpecularLocation, 0.8f, 0.8f, 0.8f);
             glUniform3f(attenuationLocation, 1.0f, 0.09f, 0.032f);
             glUniform1f(shininessLocation, 32.0f);
+            glUniform1i(lightTypeLocation, activeLight);
 
+            glUniform3f(
+                lightDirectionLocation,
+                lightDirection.x,
+                lightDirection.y,
+                lightDirection.z
+            );
             glUniform3f(
                 lightPositionLocation,
                 lightPosition.x,

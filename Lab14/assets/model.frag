@@ -5,6 +5,8 @@ in vec3 worldPosition;
 
 uniform sampler2D uTexture;
 
+uniform vec3 lightDirection;
+uniform int lightType;
 uniform int lightingModel;
 uniform vec3 lightPosition;
 uniform vec3 lightAmbient;
@@ -20,19 +22,38 @@ out vec4 color;
 void main()
 {
     vec3 N = normalize(worldNormal);
-    vec3 lightDir = lightPosition - worldPosition;
-    float distance = length(lightDir);
-    vec3 L = normalize(lightDir);
+
+    vec3 L;
+    float distance = 0.0;
+
+    if (lightType == 1)
+    {
+        // Точечный источник
+        vec3 lightDir = lightPosition - worldPosition;
+
+        distance = length(lightDir);
+        L = normalize(lightDir);
+    }
+    else if (lightType == 2)
+    {
+        // Направленный источник
+        L = normalize(-lightDirection);
+    }
+
     vec3 V = normalize(viewPosition - worldPosition);
 
     vec3 albedo = texture(uTexture, texCoord).rgb;
 
-    // Затухание
-    float att = 1.0 / (
-        attenuation.x +
-        attenuation.y * distance +
-        attenuation.z * distance * distance
-    );
+    float att = 1.0;
+
+    if (lightType == 1)
+    {
+        att = 1.0 / (
+            attenuation.x +
+            attenuation.y * distance +
+            attenuation.z * distance * distance
+        );
+    }
 
     vec3 result = vec3(0.0);
 
