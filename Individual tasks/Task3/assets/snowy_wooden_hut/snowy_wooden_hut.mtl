@@ -1,0 +1,80 @@
+# MTL file - created by a modified js OBJExporter
+
+newmtl mBrick
+Tr 0.0000
+illum 1
+Pr 0.8
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd mBrick.png
+
+newmtl mDoor
+Tr 0.0000
+illum 1
+Pr 0.781818
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd mDoor.png
+
+newmtl mWood
+Tr 0.0000
+illum 1
+Pr 0.8
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd mWood.png
+norm normalMap3.png
+
+newmtl mLogSide
+Tr 0.0000
+illum 1
+Pr 0.8
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd mLogSide.png
+norm normalMap4.png
+
+newmtl mLogFront
+Tr 0.0000
+illum 1
+Pr 0.8
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0 0 0
+map_Kd mLogFront.png
+norm normalMap5.png
+
+newmtl mSnow
+Tr 0.0000
+illum 1
+Pr 0.536364
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9063331834449994 0.9063331834449994 0.9063331834449994
+Ke 0 0 0
+
+newmtl mWindowGlass
+Tr 0.0000
+illum 1
+Pm 1
+Pr 1
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9999999999999999 0.9999999999999999 0.9999999999999999
+Ke 0.9999999999999999 0.7512733525697014 0.2801555011346239

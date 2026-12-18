@@ -1,0 +1,21 @@
+# MTL file - created by a modified js OBJExporter
+
+newmtl White
+Tr 0.0000
+illum 1
+Pr 0.5
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9063331834449994 0.9063331834449994 0.9063331834449994
+Ke 0 0 0
+
+newmtl material
+Tr 0.0000
+illum 1
+Pr 0.5
+Pds 1
+Pl 1
+Ka 1 1 1
+Kd 0.9063331834449992 0.20544111211694338 0.20544111211694338
+Ke 0 0 0
