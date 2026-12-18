@@ -185,6 +185,10 @@ int main(int argc, char** argv) try
         glGetUniformLocation(program, "offset");
     const GLint aspectLocation = 
         glGetUniformLocation(program, "aspect");
+    const GLint lightingModelLocation =
+        glGetUniformLocation(program, "lightingModel");
+    const GLint lightIntensityLocation =
+        glGetUniformLocation(program, "lightIntensity");
     const GLint lightPositionLocation =
         glGetUniformLocation(program, "lightPosition");
     const GLint lightAmbientLocation =
@@ -199,8 +203,8 @@ int main(int argc, char** argv) try
         glGetUniformLocation(program, "viewPosition");
     const GLint shininessLocation =
         glGetUniformLocation(program, "shininess");
-    const GLint lightIntensityLocation =
-        glGetUniformLocation(program, "lightIntensity");
+
+
     const Object scene[] = {
         loadObject("table",  "table",  {0, 0, 0}),
         loadObject("plate",  "plate",  {-0.55f, 0, 0.6f}),
@@ -216,6 +220,7 @@ int main(int argc, char** argv) try
 
     float lightIntensity = 1.0f;
     const float intensityStep = 0.1f;
+    int lightingModel = 4; // Фонг
     bool running = true;
     while (running)
     {
@@ -231,6 +236,12 @@ int main(int argc, char** argv) try
 
                 switch (key->code)
                 {
+                case sf::Keyboard::Key::Num4:
+                    lightingModel = 4;
+                    break;
+                case sf::Keyboard::Key::Num5:
+                    lightingModel = 5;
+                    break;
                 case sf::Keyboard::Key::A:
                     lightPosition.x -= lightSpeed;
                     break;
@@ -281,6 +292,7 @@ int main(int argc, char** argv) try
             glUniform3f(offsetLocation, object.offset.x, object.offset.y, object.offset.z);
 
             glUniform1f(lightIntensityLocation, lightIntensity);
+            glUniform1i(lightingModelLocation, lightingModel);
             glUniform3f(lightPositionLocation, 0.0f, 3.0f, 2.0f);
             glUniform3f(lightAmbientLocation, 0.15f, 0.15f, 0.15f);
             glUniform3f(lightDiffuseLocation, 1.0f, 1.0f, 1.0f);
