@@ -180,9 +180,27 @@ int main(int argc, char** argv) try
     glUseProgram(program);
     glActiveTexture(GL_TEXTURE0);
     glUniform1i(glGetUniformLocation(program, "uTexture"), 0);
-    const GLint offsetLocation = glGetUniformLocation(program, "offset");
-    const GLint aspectLocation = glGetUniformLocation(program, "aspect");
 
+    const GLint offsetLocation = 
+        glGetUniformLocation(program, "offset");
+    const GLint aspectLocation = 
+        glGetUniformLocation(program, "aspect");
+    const GLint lightPositionLocation =
+        glGetUniformLocation(program, "lightPosition");
+    const GLint lightAmbientLocation =
+        glGetUniformLocation(program, "lightAmbient");
+    const GLint lightDiffuseLocation =
+        glGetUniformLocation(program, "lightDiffuse");
+    const GLint lightSpecularLocation =
+        glGetUniformLocation(program, "lightSpecular");
+    const GLint attenuationLocation =
+        glGetUniformLocation(program, "attenuation");
+    const GLint viewPositionLocation =
+        glGetUniformLocation(program, "viewPosition");
+    const GLint shininessLocation =
+        glGetUniformLocation(program, "shininess");
+    const GLint lightIntensityLocation =
+        glGetUniformLocation(program, "lightIntensity");
     const Object scene[] = {
         loadObject("table",  "table",  {0, 0, 0}),
         loadObject("plate",  "plate",  {-0.55f, 0, 0.6f}),
@@ -192,6 +210,12 @@ int main(int argc, char** argv) try
         loadObject("orange", "orange", {1.55f, 0, 0.95f}),
         loadObject("vase",   "vase",   {-1.65f, 0, -1.25f})
     };
+
+    sf::Vector3f lightPosition(0.0f, 3.0f, 2.0f);
+    const float lightSpeed = 0.15f;
+
+    float lightIntensity = 1.0f;
+    const float intensityStep = 0.1f;
     bool running = true;
     while (running)
     {
@@ -199,22 +223,78 @@ int main(int argc, char** argv) try
         {
             if (event->is<sf::Event::Closed>())
                 running = false;
+
             if (auto key = event->getIf<sf::Event::KeyPressed>())
+            {
                 if (key->code == sf::Keyboard::Key::Escape)
                     running = false;
+
+                switch (key->code)
+                {
+                case sf::Keyboard::Key::A:
+                    lightPosition.x -= lightSpeed;
+                    break;
+                case sf::Keyboard::Key::D:
+                    lightPosition.x += lightSpeed;
+                    break;
+                case sf::Keyboard::Key::Q:
+                    lightPosition.y -= lightSpeed;
+                    break;
+                case sf::Keyboard::Key::E:
+                    lightPosition.y += lightSpeed;
+                    break;
+                case sf::Keyboard::Key::W:
+                    lightPosition.z -= lightSpeed;
+                    break;
+                case sf::Keyboard::Key::S:
+                    lightPosition.z += lightSpeed;
+                    break;
+                case sf::Keyboard::Key::Up:
+                    lightIntensity += intensityStep;
+                    break;
+                case sf::Keyboard::Key::Down:
+                    lightIntensity = std::max(0.0f, lightIntensity - intensityStep);
+                    break;
+                default:
+                    break;
+                }
+            }
         }
 
         const auto [width, height] = window.getSize();
         if (!width || !height) continue;
+
+        float aspect = static_cast<float>(width) / height;
         glViewport(0, 0, width, height);
-        glUniform1f(aspectLocation, static_cast<float>(width) / height);
+        glUniform1f(aspectLocation, aspect);
+        float distanceZ = std::max(6.35f, 8.5f / aspect);
+        float cameraY = 0.304f - 0.6f * distanceZ;
+        float cameraZ = 0.228f + 0.8f * distanceZ;
+        glUniform3f(viewPositionLocation, 0.0f, cameraY, cameraZ);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         for (const Object& object : scene)
         {
             glBindVertexArray(object.vao);
             glBindTexture(GL_TEXTURE_2D, object.texture);
+            
             glUniform3f(offsetLocation, object.offset.x, object.offset.y, object.offset.z);
+
+            glUniform1f(lightIntensityLocation, lightIntensity);
+            glUniform3f(lightPositionLocation, 0.0f, 3.0f, 2.0f);
+            glUniform3f(lightAmbientLocation, 0.15f, 0.15f, 0.15f);
+            glUniform3f(lightDiffuseLocation, 1.0f, 1.0f, 1.0f);
+            glUniform3f(lightSpecularLocation, 0.8f, 0.8f, 0.8f);
+            glUniform3f(attenuationLocation, 1.0f, 0.09f, 0.032f);
+            glUniform1f(shininessLocation, 32.0f);
+
+            glUniform3f(
+                lightPositionLocation,
+                lightPosition.x,
+                lightPosition.y,
+                lightPosition.z
+            );
+            
             glDrawArrays(GL_TRIANGLES, 0, object.vertexCount);
         }
         checkError();
