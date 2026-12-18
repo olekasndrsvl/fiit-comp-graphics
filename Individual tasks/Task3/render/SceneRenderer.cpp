@@ -99,7 +99,8 @@ SceneRenderer::SceneRenderer()
     airship = assets.loadObject("vintage_airship/vintage_airship.obj", {}, 0.154f, std::numbers::pi_v<float>);
     tree = assets.loadObject("christmas-tree-3d-scan/Christmas Tree Color mm.obj",
                       {-0.21f, 0, 0.90f}, 0.00255f, 0, true);
-    gift = assets.loadObject("gift/gift.obj", {-1.3f, 0.55f, 1.95f}, 0.5f, -0.4f);
+    gift = assets.loadObject("gift/gift.obj", {0, 0.38f, 0}, 0.35f);
+    parcel = assets.loadObject("parcel/parcel.obj", {}, Parcel::scale);
     house = assets.loadObject("snowy_wooden_hut/snowy_wooden_hut.obj", {0, 0.08f, 0}, 0.53f);
     using enum DecorationType;
     auto add = [&](DecorationType type, const std::string& name, float scale) {
@@ -116,6 +117,8 @@ SceneRenderer::SceneRenderer()
     add(Sleigh, "Vehicle_SantaSleigh", 1.f);
     decorations.emplace(Carousel, assets.loadObject("decorations/carousel/carousel.obj", {}, 0.65f));
 
+    presents.vbo = assets.createBuffer();
+    attachInstances(gift, presents.vbo);
     buildings.vbo = assets.createBuffer();
     attachInstances(house, buildings.vbo);
     attachInstances(lamp, buildings.vbo);
@@ -150,22 +153,23 @@ void SceneRenderer::drawInstances(const Object& model, const Instances& instance
     }
 }
 
+void SceneRenderer::uploadInstances(Instances& group, const std::vector<Placement>& placements)
+{
+    std::vector<Instance> data;
+    data.reserve(placements.size());
+    for (const auto& p : placements)
+        data.push_back({p.position, p.yaw});
+    group.count = static_cast<GLsizei>(data.size());
+    glBindBuffer(GL_ARRAY_BUFFER, group.vbo);
+    glBufferData(GL_ARRAY_BUFFER, data.size() * sizeof(Instance), data.data(), GL_STATIC_DRAW);
+}
+
 void SceneRenderer::setWorld(const World& world)
 {
-    auto uploadInstances = [](Instances& group, const std::vector<Instance>& data) {
-        group.count = static_cast<GLsizei>(data.size());
-        glBindBuffer(GL_ARRAY_BUFFER, group.vbo);
-        glBufferData(GL_ARRAY_BUFFER, data.size() * sizeof(Instance), data.data(), GL_STATIC_DRAW);
-    };
-
-    std::vector<Instance> houses;
-    for (const auto& h : world.houses())
-        houses.push_back({h.position, h.yaw});
-    uploadInstances(buildings, houses);
-
-    std::unordered_map<DecorationType, std::vector<Instance>> byType;
+    uploadInstances(buildings, world.houses());
+    std::unordered_map<DecorationType, std::vector<Placement>> byType;
     for (const auto& [type, placement] : world.decorations())
-        byType[type].push_back({placement.position, placement.yaw});
+        byType[type].push_back(placement);
     for (auto& [type, group] : groups)
         uploadInstances(group, byType[type]);
 
@@ -181,7 +185,8 @@ void SceneRenderer::setWorld(const World& world)
     glUniform3fv(lightsLocation, World::houseCount, lights.data());
 }
 
-void SceneRenderer::render(const Airship& ship, const Camera& camera, unsigned width, unsigned height) const
+void SceneRenderer::render(const World& world, const Airship& ship, const Camera& camera,
+                           unsigned width, unsigned height)
 {
     program.use();
     glViewport(0, 0, width, height);
@@ -193,6 +198,9 @@ void SceneRenderer::render(const Airship& ship, const Camera& camera, unsigned w
 
     glUniform1f(timeLocation, windClock.getElapsedTime().asSeconds());
     glUniform1i(instancedLocation, GL_TRUE);
+    if (world.gifts().size() != static_cast<std::size_t>(presents.count))
+        uploadInstances(presents, world.gifts());
+    drawInstances(gift, presents);
     drawInstances(house, buildings);
     drawInstances(lamp, buildings);
     for (const auto& [type, group] : groups)
@@ -201,7 +209,8 @@ void SceneRenderer::render(const Airship& ship, const Camera& camera, unsigned w
     glUniform1i(instancedLocation, GL_FALSE);
     drawObject(ground);
     drawObject(tree, {}, 0, 5.76f);
-    drawObject(gift);
+    for (const auto& box : world.parcels())
+        drawObject(parcel, box.position, box.yaw);
     drawObject(airship, ship.position, ship.yaw);
 
     if (const GLenum error = glGetError())

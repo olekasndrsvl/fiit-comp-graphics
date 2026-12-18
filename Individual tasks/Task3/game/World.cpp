@@ -49,6 +49,8 @@ void World::generate(unsigned seed)
         throw std::runtime_error("Cannot find free space for village object");
     };
 
+    parcels_.clear();
+    gifts_.clear();
     houses_.clear();
     decorations_.clear();
 
