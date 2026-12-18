@@ -14,6 +14,14 @@
 #include <string>
 #include <vector>
 
+struct InstanceData
+{
+    sf::Vector3f position;
+    float orbitRadius;
+    float orbitSpeed;
+    float scale;
+    float rotationSpeed;
+};
 
 void checkError()
 {
@@ -149,6 +157,7 @@ int main(int argc, char** argv) try
     GLuint program = buildProgram("assets/model.vert", "assets/model.frag");
     glUseProgram(program);
     const GLint aspectLocation = glGetUniformLocation(program, "aspect");
+    const GLint timeLocation = glGetUniformLocation(program, "time");
     const GLuint texture = loadTexture("assets/icing.png");
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture);
@@ -168,7 +177,50 @@ int main(int argc, char** argv) try
     };
     attribute(0, 3, offsetof(Vertex, position));
     attribute(1, 2, offsetof(Vertex, uv));
+
+    const std::vector<InstanceData> instances = {
+        { { 0.0f, 0.0f, 0.0f }, 0.0f,  0.0f,  0.28f, 0.5f },
+        { { 0.0f, 0.0f, 0.0f }, 0.65f, 0.6f,  0.13f, 2.0f },
+        { { 0.0f, 0.0f, 0.0f }, 1.00f, 0.45f,  0.17f, 1.5f },
+        { { 0.0f, 0.0f, 0.0f }, 1.25f, 0.4f,  0.12f, 2.5f },
+        { { 0.0f, 0.0f, 0.0f }, 1.55f, 0.35f,  0.19f, 1.0f },
+        { { 0.0f, 0.0f, 0.0f }, 1.95f, 0.3f,  0.14f, 1.8f },
+        { { 0.0f, 0.0f, 0.0f }, 2.15f, 0.25f, 0.11f, 3.0f },
+        { { 0.0f, 0.0f, 0.0f }, 2.25f, 0.2f,  0.16f, 1.3f },
+        { { 0.0f, 0.0f, 0.0f }, 2.45f, 0.1f, 0.12f, 2.2f }
+    };
+
+    GLuint instanceVbo;
+    glGenBuffers(1, &instanceVbo);
+    glBindBuffer(GL_ARRAY_BUFFER, instanceVbo);
+
+    glBufferData(
+        GL_ARRAY_BUFFER,
+        instances.size() * sizeof(InstanceData),
+        instances.data(),
+        GL_STATIC_DRAW
+    );
+
+    glVertexAttribPointer(
+        2, 3, GL_FLOAT, GL_FALSE,
+        sizeof(InstanceData),
+        reinterpret_cast<void*>(offsetof(InstanceData, position))
+    );
+
+    glEnableVertexAttribArray(2);
+    glVertexAttribDivisor(2, 1);
+
+    glVertexAttribPointer(
+        3, 4, GL_FLOAT, GL_FALSE,
+        sizeof(InstanceData),
+        reinterpret_cast<void*>(offsetof(InstanceData, orbitRadius))
+    );
+
+    glEnableVertexAttribArray(3);
+    glVertexAttribDivisor(3, 1);
+
     bool running = true;
+    sf::Clock clock;
     while (running)
     {
         while (auto event = window.pollEvent())
@@ -184,12 +236,15 @@ int main(int argc, char** argv) try
         if (!width || !height) continue;
         glViewport(0, 0, width, height);
         glUniform1f(aspectLocation, static_cast<float>(width) / height);
+        glUniform1f(timeLocation, clock.getElapsedTime().asSeconds());
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+        glDrawArraysInstanced(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()),
+                              static_cast<GLsizei>(instances.size()));
         checkError();
         window.display();
     }
     glDeleteBuffers(1, &vbo);
+    glDeleteBuffers(1, &instanceVbo);
     glDeleteVertexArrays(1, &vao);
     glDeleteTextures(1, &texture);
     glDeleteProgram(program);
