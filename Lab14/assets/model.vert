@@ -23,7 +23,7 @@ void main()
     vec4 vertex = model * vec4(position, 1.0);
 
     worldPosition = vertex.xyz;
-    worldNormal = normal;
+    worldNormal = normalize(mat3(transpose(inverse(model))) * normal);
 
     float distanceZ = max(6.35, 8.5 / aspect);
     mat4 view = mat4(

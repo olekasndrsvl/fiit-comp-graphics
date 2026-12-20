@@ -1,93 +1,138 @@
+
 #version 330 core
+
 in vec2 texCoord;
 in vec3 worldNormal;
 in vec3 worldPosition;
 
 uniform sampler2D uTexture;
 
-uniform vec3 lightDirection;
-uniform int lightType;
-uniform int lightingModel;
-uniform vec3 lightPosition;
-uniform vec3 lightAmbient;
-uniform vec3 lightDiffuse;
-uniform vec3 lightSpecular;
-uniform float lightIntensity;
+struct Light
+{
+    int type;
+    vec3 position;
+    vec3 direction;
+    float intensity;
+    float cutoff;
+    float exponent;
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+    vec3 attenuation;
+};
 
-uniform vec3 attenuation;
+uniform Light lights[3];
+uniform int lightingModel;
 uniform vec3 viewPosition;
 uniform float shininess;
+
 out vec4 color;
+
+vec3 calculateLight(Light light, vec3 N, vec3 V, vec3 albedo)
+{
+    vec3 L;
+    float distanceToLight = 0.0;
+    float att = 1.0;
+
+    if (light.type == 0)
+    {
+        vec3 lightDir = light.position - worldPosition;
+        distanceToLight = length(lightDir);
+        L = normalize(lightDir);
+
+        att = 1.0 / (
+            light.attenuation.x +
+            light.attenuation.y * distanceToLight +
+            light.attenuation.z * distanceToLight * distanceToLight
+        );
+    }
+    else if (light.type == 1)
+    {
+        L = normalize(-light.direction);
+    }
+    else
+    {
+        vec3 lightDir = light.position - worldPosition;
+        distanceToLight = length(lightDir);
+        L = normalize(lightDir);
+
+        float theta = dot(normalize(-lightDir), normalize(light.direction));
+        float cutoffCos = cos(radians(light.cutoff));
+
+        float spotEffect = 0.0;
+
+        if (theta >= cutoffCos)
+            spotEffect = pow(max(theta, 0.0), light.exponent);
+
+        att = spotEffect / (
+            light.attenuation.x +
+            light.attenuation.y * distanceToLight +
+            light.attenuation.z * distanceToLight * distanceToLight
+        );
+    }
+
+    float NdotL = max(dot(N, L), 0.0);
+
+    vec3 ambient = albedo * light.ambient;
+    vec3 diffuse;
+    vec3 specular = vec3(0.0);
+
+    if (lightingModel == 4)
+    {
+        diffuse = albedo * light.diffuse * NdotL;
+
+        vec3 R = reflect(-L, N);
+        float RdotV = max(dot(R, V), 0.0);
+
+        if (NdotL > 0.0)
+            specular = light.specular * pow(RdotV, shininess);
+    }
+    else if (lightingModel == 5)
+    {
+        float toonIntensity;
+
+        if (NdotL > 0.75)
+            toonIntensity = 1.0;
+        else if (NdotL > 0.4)
+            toonIntensity = 0.7;
+        else if (NdotL > 0.15)
+            toonIntensity = 0.4;
+        else
+            toonIntensity = 0.15;
+
+        diffuse = albedo * light.diffuse * toonIntensity;
+    }
+    else
+    {
+        float NdotV = max(dot(N, V), 0.001);
+        float NdotLClamped = max(NdotL, 0.001);
+
+        float k = 0.7;
+
+        float minnaertFactor =
+            pow(NdotLClamped, k) *
+            pow(NdotV, k - 1.0);
+
+        minnaertFactor = clamp(minnaertFactor, 0.0, 1.0);
+
+        diffuse = albedo * light.diffuse * minnaertFactor;
+    }
+
+    return (ambient + diffuse + specular) * att * light.intensity;
+}
 
 void main()
 {
     vec3 N = normalize(worldNormal);
-
-    vec3 L;
-    float distance = 0.0;
-
-    if (lightType == 1)
-    {
-        // Точечный источник
-        vec3 lightDir = lightPosition - worldPosition;
-
-        distance = length(lightDir);
-        L = normalize(lightDir);
-    }
-    else if (lightType == 2)
-    {
-        // Направленный источник
-        L = normalize(-lightDirection);
-    }
-
     vec3 V = normalize(viewPosition - worldPosition);
-
     vec3 albedo = texture(uTexture, texCoord).rgb;
-
-    float att = 1.0;
-
-    if (lightType == 1)
-    {
-        att = 1.0 / (
-            attenuation.x +
-            attenuation.y * distance +
-            attenuation.z * distance * distance
-        );
-    }
 
     vec3 result = vec3(0.0);
 
-    // Модель Фонга
-    if (lightingModel == 4)
+    for (int i = 0; i < 3; ++i)
     {
-        vec3 ambient = albedo * lightAmbient;
-
-        float NdotL = max(dot(N, L), 0.0);
-
-        vec3 diffuse = albedo * lightDiffuse * NdotL;
-
-        vec3 R = reflect(-L, N);
-
-        float RdotV = max(dot(R, V), 0.0);
-
-        float spec = 0.0;
-
-        if (NdotL > 0.0)
-            spec = pow(RdotV, shininess);
-
-        vec3 specular = lightSpecular * spec;
-
-        result = ambient + diffuse + specular;
+        result += calculateLight(lights[i], N, V, albedo);
     }
-    // Модель Ламберта
-    else if (lightingModel == 5)
-    {
-        float NdotL = max(dot(N, L), 0.0);
-
-        result = albedo * lightDiffuse * NdotL;
-    }
-
-    result *= att * lightIntensity;
 
     color = vec4(result, 1.0);
 }

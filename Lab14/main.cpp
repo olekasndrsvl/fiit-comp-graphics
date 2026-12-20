@@ -13,7 +13,38 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <cmath>
 
+enum class LightType
+{
+    Point = 0,
+    Directional = 1,
+    Spot = 2
+};
+
+enum class LightingModel
+{
+    Phong = 4,
+    Toon = 5,
+    Minnaert = 6
+};
+
+struct Light
+{
+    LightType type;
+
+    sf::Vector3f position;
+    sf::Vector3f direction;
+
+    float intensity;
+    float cutoff;
+    float exponent;
+
+    sf::Vector3f ambient;
+    sf::Vector3f diffuse;
+    sf::Vector3f specular;
+    sf::Vector3f attenuation;
+};
 
 void checkError()
 {
@@ -136,6 +167,7 @@ struct Object
     GLuint vao, vbo, texture;
     GLsizei vertexCount;
     sf::Vector3f offset;
+    LightingModel lightingModel = LightingModel::Phong;
 };
 
 Object loadObject(const std::string& model, const std::string& texture, sf::Vector3f offset)
@@ -160,6 +192,126 @@ Object loadObject(const std::string& model, const std::string& texture, sf::Vect
     attribute(2, 3, offsetof(Vertex, normal));
     return object;
 }
+
+struct LightUniformLocations
+{
+    GLint type;
+    GLint position;
+    GLint direction;
+    GLint intensity;
+    GLint cutoff;
+    GLint exponent;
+    GLint ambient;
+    GLint diffuse;
+    GLint specular;
+    GLint attenuation;
+};
+
+LightUniformLocations getLightUniformLocations(GLuint program, int index)
+{
+    std::string prefix =
+        "lights[" + std::to_string(index) + "].";
+
+    return {
+        glGetUniformLocation(program, (prefix + "type").c_str()),
+        glGetUniformLocation(program, (prefix + "position").c_str()),
+        glGetUniformLocation(program, (prefix + "direction").c_str()),
+        glGetUniformLocation(program, (prefix + "intensity").c_str()),
+        glGetUniformLocation(program, (prefix + "cutoff").c_str()),
+        glGetUniformLocation(program, (prefix + "exponent").c_str()),
+        glGetUniformLocation(program, (prefix + "ambient").c_str()),
+        glGetUniformLocation(program, (prefix + "diffuse").c_str()),
+        glGetUniformLocation(program, (prefix + "specular").c_str()),
+        glGetUniformLocation(program, (prefix + "attenuation").c_str())
+    };
+}
+
+void uploadLight(const Light& light, const LightUniformLocations& locations)
+{
+    GLint type = 0;
+
+    switch (light.type)
+    {
+    case LightType::Point:
+        type = 0;
+        break;
+
+    case LightType::Directional:
+        type = 1;
+        break;
+
+    case LightType::Spot:
+        type = 2;
+        break;
+    }
+
+    glUniform1i(locations.type, type);
+
+    glUniform3f(
+        locations.position,
+        light.position.x,
+        light.position.y,
+        light.position.z
+    );
+
+    glUniform3f(
+        locations.direction,
+        light.direction.x,
+        light.direction.y,
+        light.direction.z
+    );
+
+    glUniform1f(locations.intensity, light.intensity);
+    glUniform1f(locations.cutoff, light.cutoff);
+    glUniform1f(locations.exponent, light.exponent);
+
+    glUniform3f(
+        locations.ambient,
+        light.ambient.x,
+        light.ambient.y,
+        light.ambient.z
+    );
+
+    glUniform3f(
+        locations.diffuse,
+        light.diffuse.x,
+        light.diffuse.y,
+        light.diffuse.z
+    );
+
+    glUniform3f(
+        locations.specular,
+        light.specular.x,
+        light.specular.y,
+        light.specular.z
+    );
+
+    glUniform3f(
+        locations.attenuation,
+        light.attenuation.x,
+        light.attenuation.y,
+        light.attenuation.z
+    );
+}
+
+sf::Vector3f normalizeDirection(const sf::Vector3f& direction)
+{
+    float length = std::sqrt(
+        direction.x * direction.x +
+        direction.y * direction.y +
+        direction.z * direction.z
+    );
+
+    if (length == 0.0f)
+        return { 0.0f, -1.0f, 0.0f };
+
+    return {
+        direction.x / length,
+        direction.y / length,
+        direction.z / length
+    };
+}
+
 int main(int argc, char** argv) try
 {
     if (argc > 0) std::filesystem::current_path(std::filesystem::absolute(argv[0]).parent_path());
@@ -186,31 +338,20 @@ int main(int argc, char** argv) try
     const GLint aspectLocation = 
         glGetUniformLocation(program, "aspect");
 
-    const GLint lightDirectionLocation =
-        glGetUniformLocation(program, "lightDirection");
-    const GLint lightTypeLocation =
-        glGetUniformLocation(program, "lightType");
     const GLint lightingModelLocation =
         glGetUniformLocation(program, "lightingModel");
-    const GLint lightIntensityLocation =
-        glGetUniformLocation(program, "lightIntensity");
-    const GLint lightPositionLocation =
-        glGetUniformLocation(program, "lightPosition");
-    const GLint lightAmbientLocation =
-        glGetUniformLocation(program, "lightAmbient");
-    const GLint lightDiffuseLocation =
-        glGetUniformLocation(program, "lightDiffuse");
-    const GLint lightSpecularLocation =
-        glGetUniformLocation(program, "lightSpecular");
-    const GLint attenuationLocation =
-        glGetUniformLocation(program, "attenuation");
     const GLint viewPositionLocation =
         glGetUniformLocation(program, "viewPosition");
     const GLint shininessLocation =
         glGetUniformLocation(program, "shininess");
+    LightUniformLocations lightLocations[3];
 
+    for (int i = 0; i < 3; ++i)
+    {
+        lightLocations[i] = getLightUniformLocations(program, i);
+    }
 
-    const Object scene[] = {
+    Object scene[] = {
         loadObject("table",  "table",  {0, 0, 0}),
         loadObject("plate",  "plate",  {-0.55f, 0, 0.6f}),
         loadObject("donut",  "icing",  {-0.55f, 0.41f, 0.6f}),
@@ -220,16 +361,62 @@ int main(int argc, char** argv) try
         loadObject("vase",   "vase",   {-1.65f, 0, -1.25f})
     };
 
-    // Направленный источник
-    sf::Vector3f lightDirection(1.0f, -1.0f, 0.0f);
-    int activeLight = 1;// точечный источник
+    scene[0].lightingModel = LightingModel::Phong;    // table
+    scene[1].lightingModel = LightingModel::Toon;     // plate
+    scene[2].lightingModel = LightingModel::Minnaert; // donut
+    scene[3].lightingModel = LightingModel::Phong;    // mug
+    scene[4].lightingModel = LightingModel::Minnaert; // coffee
+    scene[5].lightingModel = LightingModel::Toon;     // orange
+    scene[6].lightingModel = LightingModel::Phong;    // vase
 
-    sf::Vector3f lightPosition(0.0f, 3.0f, 2.0f);
+    Light lights[3] = {
+        {
+            LightType::Point,
+            { 0.0f, 3.0f, 2.0f },
+            { 0.0f, -1.0f, 0.0f },
+            1.0f,
+            25.0f,
+            8.0f,
+            { 0.04f, 0.04f, 0.04f },
+            { 1.0f, 1.0f, 1.0f },
+            { 0.8f, 0.8f, 0.8f },
+            { 1.0f, 0.09f, 0.032f }
+        },
+
+        {
+            LightType::Directional,
+            { 0.0f, 0.0f, 0.0f },
+            { 1.0f, -1.0f, 0.0f },
+            0.6f,
+            25.0f,
+            8.0f,
+            { 0.03f, 0.03f, 0.03f },
+            { 0.8f, 0.85f, 1.0f },
+            { 0.5f, 0.5f, 0.6f },
+            { 1.0f, 0.0f, 0.0f }
+        },
+
+        {
+            LightType::Spot,
+            { 1.0f, 3.0f, 1.0f },
+            { 0.0f, -1.0f, 0.0f },
+            1.0f,
+            25.0f,
+            8.0f,
+            { 0.03f, 0.03f, 0.03f },
+            { 1.0f, 0.9f, 0.7f },
+            { 0.8f, 0.8f, 0.8f },
+            { 1.0f, 0.09f, 0.032f }
+        }
+    };
+
+    int activeLight = 0;
+
     const float lightSpeed = 0.15f;
-
-    float lightIntensity = 1.0f;
     const float intensityStep = 0.1f;
-    int lightingModel = 4; // Фонг
+    const float directionStep = 0.05f;
+    const float cutoffStep = 2.0f;
+
     bool running = true;
     while (running)
     {
@@ -246,40 +433,92 @@ int main(int argc, char** argv) try
                 switch (key->code)
                 {
                 case sf::Keyboard::Key::Num1:
-                    activeLight = 1;
+                    activeLight = 0;
                     break;
                 case sf::Keyboard::Key::Num2:
+                    activeLight = 1;
+                    break;
+                case sf::Keyboard::Key::Num3:
                     activeLight = 2;
                     break;
-                case sf::Keyboard::Key::Num4:
-                    lightingModel = 4;
-                    break;
-                case sf::Keyboard::Key::Num5:
-                    lightingModel = 5;
-                    break;
                 case sf::Keyboard::Key::A:
-                    lightPosition.x -= lightSpeed;
+                    if (lights[activeLight].type != LightType::Directional)
+                        lights[activeLight].position.x -= lightSpeed;
                     break;
                 case sf::Keyboard::Key::D:
-                    lightPosition.x += lightSpeed;
+                    if (lights[activeLight].type != LightType::Directional)
+                        lights[activeLight].position.x += lightSpeed;
                     break;
                 case sf::Keyboard::Key::Q:
-                    lightPosition.y -= lightSpeed;
+                    if (lights[activeLight].type != LightType::Directional)
+                        lights[activeLight].position.y -= lightSpeed;
                     break;
                 case sf::Keyboard::Key::E:
-                    lightPosition.y += lightSpeed;
+                    if (lights[activeLight].type != LightType::Directional)
+                        lights[activeLight].position.y += lightSpeed;
                     break;
                 case sf::Keyboard::Key::W:
-                    lightPosition.z -= lightSpeed;
+                    if (lights[activeLight].type != LightType::Directional)
+                        lights[activeLight].position.z -= lightSpeed;
                     break;
                 case sf::Keyboard::Key::S:
-                    lightPosition.z += lightSpeed;
+                    if (lights[activeLight].type != LightType::Directional)
+                        lights[activeLight].position.z += lightSpeed;
                     break;
                 case sf::Keyboard::Key::Up:
-                    lightIntensity += intensityStep;
+                    lights[activeLight].intensity += intensityStep;
                     break;
                 case sf::Keyboard::Key::Down:
-                    lightIntensity = std::max(0.0f, lightIntensity - intensityStep);
+                    lights[activeLight].intensity = std::max(
+                        0.0f,
+                        lights[activeLight].intensity - intensityStep
+                    );
+                    break;
+                case sf::Keyboard::Key::I:
+                    if (lights[activeLight].type == LightType::Spot)
+                    {
+                        lights[activeLight].direction.y += directionStep;
+                        lights[activeLight].direction =
+                            normalizeDirection(lights[activeLight].direction);
+                    }
+                    break;
+                case sf::Keyboard::Key::K:
+                    if (lights[activeLight].type == LightType::Spot)
+                    {
+                        lights[activeLight].direction.y -= directionStep;
+                        lights[activeLight].direction =
+                            normalizeDirection(lights[activeLight].direction);
+                    }
+                    break;
+                case sf::Keyboard::Key::J:
+                    if (lights[activeLight].type == LightType::Spot)
+                    {
+                        lights[activeLight].direction.x -= directionStep;
+                        lights[activeLight].direction =
+                            normalizeDirection(lights[activeLight].direction);
+                    }
+                    break;
+                case sf::Keyboard::Key::L:
+                    if (lights[activeLight].type == LightType::Spot)
+                    {
+                        lights[activeLight].direction.x += directionStep;
+                        lights[activeLight].direction =
+                            normalizeDirection(lights[activeLight].direction);
+                    }
+                    break;
+                case sf::Keyboard::Key::U:
+                    if (lights[activeLight].type == LightType::Spot)
+                        lights[activeLight].cutoff = std::min(
+                            90.0f,
+                            lights[activeLight].cutoff + cutoffStep
+                        );
+                    break;
+                case sf::Keyboard::Key::O:
+                    if (lights[activeLight].type == LightType::Spot)
+                        lights[activeLight].cutoff = std::max(
+                            1.0f,
+                            lights[activeLight].cutoff - cutoffStep
+                        );
                     break;
                 default:
                     break;
@@ -305,29 +544,21 @@ int main(int argc, char** argv) try
             glBindTexture(GL_TEXTURE_2D, object.texture);
             
             glUniform3f(offsetLocation, object.offset.x, object.offset.y, object.offset.z);
-
-            glUniform1f(lightIntensityLocation, lightIntensity);
-            glUniform1i(lightingModelLocation, lightingModel);
-            glUniform3f(lightPositionLocation, 0.0f, 3.0f, 2.0f);
-            glUniform3f(lightAmbientLocation, 0.15f, 0.15f, 0.15f);
-            glUniform3f(lightDiffuseLocation, 1.0f, 1.0f, 1.0f);
-            glUniform3f(lightSpecularLocation, 0.8f, 0.8f, 0.8f);
-            glUniform3f(attenuationLocation, 1.0f, 0.09f, 0.032f);
+            glUniform1i(
+                lightingModelLocation,
+                static_cast<GLint>(object.lightingModel)
+            );
             glUniform1f(shininessLocation, 32.0f);
-            glUniform1i(lightTypeLocation, activeLight);
 
-            glUniform3f(
-                lightDirectionLocation,
-                lightDirection.x,
-                lightDirection.y,
-                lightDirection.z
-            );
-            glUniform3f(
-                lightPositionLocation,
-                lightPosition.x,
-                lightPosition.y,
-                lightPosition.z
-            );
+            for (int i = 0; i < 3; ++i)
+            {
+                Light currentLight = lights[i];
+
+                if (i != activeLight)
+                    currentLight.intensity = 0.0f;
+
+                uploadLight(currentLight, lightLocations[i]);
+            }
             
             glDrawArrays(GL_TRIANGLES, 0, object.vertexCount);
         }
