@@ -156,6 +156,8 @@ int main(int argc, char** argv) try
 
     GLuint program = buildProgram("assets/model.vert", "assets/model.frag");
     glUseProgram(program);
+    const GLint cameraPositionLocation = glGetUniformLocation(program, "cameraPosition");
+    const GLint cameraRotationLocation = glGetUniformLocation(program, "cameraRotation");
     const GLint aspectLocation = glGetUniformLocation(program, "aspect");
     const GLint timeLocation = glGetUniformLocation(program, "time");
     const GLuint texture = loadTexture("assets/icing.png");
@@ -219,27 +221,87 @@ int main(int argc, char** argv) try
     glEnableVertexAttribArray(3);
     glVertexAttribDivisor(3, 1);
 
+    sf::Vector3f cameraPosition(0.0f, 5.0f, 5.0f);
+    float cameraSpeed = 3.0f;
+    float cameraPitch = 25.0f;
+    float cameraYaw = 0.0f;
+    float cameraRotationSpeed = 60.0f;
+
     bool running = true;
     sf::Clock clock;
+    sf::Clock deltaClock;
+
     while (running)
     {
         while (auto event = window.pollEvent())
         {
             if (event->is<sf::Event::Closed>())
                 running = false;
+
             if (auto key = event->getIf<sf::Event::KeyPressed>())
+            {
                 if (key->code == sf::Keyboard::Key::Escape)
                     running = false;
+            }
         }
+        
+        float deltaTime = deltaClock.restart().asSeconds();
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W))
+            cameraPosition.z -= cameraSpeed * deltaTime;
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S))
+            cameraPosition.z += cameraSpeed * deltaTime;
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Q))
+            cameraPosition.y += cameraSpeed * deltaTime;
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::E))
+            cameraPosition.y -= cameraSpeed * deltaTime;
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A))
+            cameraPosition.x -= cameraSpeed * deltaTime;
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D))
+            cameraPosition.x += cameraSpeed * deltaTime;
+
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up))
+            cameraPitch += cameraRotationSpeed * deltaTime;
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down))
+            cameraPitch -= cameraRotationSpeed * deltaTime;
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left))
+            cameraYaw -= cameraRotationSpeed * deltaTime;
+        if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right))
+            cameraYaw += cameraRotationSpeed * deltaTime;
+
+        cameraPitch = std::clamp(cameraPitch, -89.0f, 89.0f);
 
         const auto [width, height] = window.getSize();
-        if (!width || !height) continue;
+        if (!width || !height)
+            continue;
         glViewport(0, 0, width, height);
         glUniform1f(aspectLocation, static_cast<float>(width) / height);
         glUniform1f(timeLocation, clock.getElapsedTime().asSeconds());
+        glUniform3f(
+            cameraPositionLocation,
+            cameraPosition.x,
+            cameraPosition.y,
+            cameraPosition.z
+        );
+        glUniform2f(
+            cameraRotationLocation,
+            cameraPitch,
+            cameraYaw
+        );
+
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()),
-                              static_cast<GLsizei>(instances.size()));
+
+        glUniform3f(
+            cameraPositionLocation,
+            cameraPosition.x,
+            cameraPosition.y,
+            cameraPosition.z
+        );
+        glDrawArraysInstanced(
+            GL_TRIANGLES,
+            0,
+            static_cast<GLsizei>(vertices.size()),
+            static_cast<GLsizei>(instances.size())
+        );
         checkError();
         window.display();
     }

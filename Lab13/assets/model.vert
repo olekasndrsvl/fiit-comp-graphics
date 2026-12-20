@@ -8,8 +8,10 @@ layout(location = 3) in vec4 instanceParams;
 
 out vec2 texCoord;
 
+uniform vec2 cameraRotation;
 uniform float aspect;
 uniform float time;
+uniform vec3 cameraPosition;
 
 void main()
 {
@@ -51,14 +53,37 @@ void main()
 
     // Камера
     float distanceZ = 5.0 * max(1.0, 1.0 / aspect);
-    float cameraAngle = radians(15.0);
 
-    mat4 view = mat4(
-        1, 0,  0, 0,
-        0, cos(cameraAngle),  sin(cameraAngle), 0,
-        0, -sin(cameraAngle), cos(cameraAngle), 0,
-        0, 0, -distanceZ, 1
+    float pitch = radians(cameraRotation.x);
+    float yaw = radians(cameraRotation.y);
+
+    mat4 rotationX = mat4(
+        1, 0, 0, 0,
+        0, cos(pitch), sin(pitch), 0,
+        0, -sin(pitch), cos(pitch), 0,
+        0, 0, 0, 1
     );
+
+    mat4 rotationY = mat4(
+        cos(yaw), 0, -sin(yaw), 0,
+        0, 1, 0, 0,
+        sin(yaw), 0, cos(yaw), 0,
+        0, 0, 0, 1
+    );
+
+    mat4 viewRotation = rotationY * rotationX;
+   
+    mat4 viewTranslation = mat4(
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        -cameraPosition.x,
+        -cameraPosition.y,
+        -(distanceZ + cameraPosition.z),
+        1
+    );
+
+    mat4 view = viewRotation * viewTranslation;
 
     float nearPlane = 0.1;
     float farPlane = 100.0;
@@ -71,5 +96,5 @@ void main()
         0, 0, -2.0 * farPlane * nearPlane / (farPlane - nearPlane), 0
     );
 
-    gl_Position = projection * view * modelPosition;
+gl_Position = projection * view * modelPosition;
 }
