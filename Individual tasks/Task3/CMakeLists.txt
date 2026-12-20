@@ -23,7 +23,6 @@ add_executable(Task3
     game/World.cpp
     render/ObjLoader.cpp
     render/GpuAssets.cpp
-    render/ShaderProgram.cpp
     render/SceneRenderer.cpp
 )
 

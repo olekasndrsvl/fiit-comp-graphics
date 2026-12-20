@@ -3,7 +3,9 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <fstream>
 #include <numbers>
+#include <sstream>
 #include <stdexcept>
 
 void SceneRenderer::bindPart(const Part& part) const
@@ -21,6 +23,62 @@ void SceneRenderer::bindPart(const Part& part) const
 
 namespace
 {
+GLuint createShaderProgram()
+{
+    std::ifstream vertFile("shaders/model.vert"), fragFile("shaders/model.frag");
+    if (!vertFile || !fragFile)
+        throw std::runtime_error("Cannot open shader files");
+
+    std::ostringstream vertStream, fragStream;
+    vertStream << vertFile.rdbuf();
+    fragStream << fragFile.rdbuf();
+    const std::string vertCode = vertStream.str();
+    const std::string fragCode = fragStream.str();
+    const char* vertSource = vertCode.c_str();
+    const char* fragSource = fragCode.c_str();
+
+    GLint success = GL_FALSE;
+    char log[2048]{};
+    GLuint vertex = glCreateShader(GL_VERTEX_SHADER);
+    glShaderSource(vertex, 1, &vertSource, nullptr);
+    glCompileShader(vertex);
+    glGetShaderiv(vertex, GL_COMPILE_STATUS, &success);
+    if (!success)
+    {
+        glGetShaderInfoLog(vertex, sizeof(log), nullptr, log);
+        glDeleteShader(vertex);
+        throw std::runtime_error(std::string("model.vert: ") + log);
+    }
+
+    GLuint fragment = glCreateShader(GL_FRAGMENT_SHADER);
+    glShaderSource(fragment, 1, &fragSource, nullptr);
+    glCompileShader(fragment);
+    glGetShaderiv(fragment, GL_COMPILE_STATUS, &success);
+    if (!success)
+    {
+        glGetShaderInfoLog(fragment, sizeof(log), nullptr, log);
+        glDeleteShader(vertex);
+        glDeleteShader(fragment);
+        throw std::runtime_error(std::string("model.frag: ") + log);
+    }
+
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glLinkProgram(program);
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+
+    glGetProgramiv(program, GL_LINK_STATUS, &success);
+    if (!success)
+    {
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+        glDeleteProgram(program);
+        throw std::runtime_error(std::string("Shader link failed: ") + log);
+    }
+    return program;
+}
+
 Mesh makeGround()
 {
     Mesh mesh;
@@ -92,9 +150,6 @@ SceneRenderer::SceneRenderer()
 {
     glEnable(GL_DEPTH_TEST);
     glClearColor(.13f, .21f, .32f, 1);
-    program.use();
-    glUniform1i(program.location("uTexture"), 0);
-    glUniform1i(program.location("uNormalMap"), 1);
 
     ground = {assets.upload(makeGround())};
     airship = assets.loadObject("vintage_airship/vintage_airship.obj");
@@ -128,6 +183,47 @@ SceneRenderer::SceneRenderer()
         group.vbo = assets.createBuffer();
         attachInstances(model, group.vbo);
     }
+
+    program = createShaderProgram();
+    try
+    {
+        auto location = [this](const char* name) {
+            GLint id = glGetUniformLocation(program, name);
+            if (id < 0)
+                throw std::runtime_error(std::string("Missing uniform: ") + name);
+            return id;
+        };
+        instancedLocation = location("instanced");
+        offsetLocation = location("offset");
+        yawLocation = location("yaw");
+        lightsLocation = location("lampPositions[0]");
+        timeLocation = location("windTime");
+        treeHeightLocation = location("treeHeight");
+        aspectLocation = location("aspect");
+        cameraPositionLocation = location("cameraPosition");
+        cameraTargetLocation = location("cameraTarget");
+        cameraUpLocation = location("cameraUp");
+        hasTextureLocation = location("hasTexture");
+        hasNormalMapLocation = location("hasNormalMap");
+        diffuseLocation = location("diffuse");
+        emissionLocation = location("emission");
+
+        glUseProgram(program);
+        glUniform1i(location("uTexture"), 0);
+        glUniform1i(location("uNormalMap"), 1);
+    }
+    catch (...)
+    {
+        glUseProgram(0);
+        glDeleteProgram(program);
+        throw;
+    }
+}
+
+SceneRenderer::~SceneRenderer()
+{
+    glUseProgram(0);
+    glDeleteProgram(program);
 }
 
 void SceneRenderer::drawObject(const Object& model, sf::Vector3f position, float yaw, float treeHeight) const
@@ -174,7 +270,7 @@ void SceneRenderer::setWorld(const World& world)
     for (auto& [type, group] : groups)
         uploadInstances(group, byType[type]);
 
-    program.use();
+    glUseProgram(program);
     std::array<float, 3 * World::houseCount> lights{};
     for (int i = 0; i < World::houseCount; ++i)
     {
@@ -189,7 +285,7 @@ void SceneRenderer::setWorld(const World& world)
 void SceneRenderer::render(const World& world, const Airship& ship, const Camera& camera,
                            unsigned width, unsigned height)
 {
-    program.use();
+    glUseProgram(program);
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glUniform1f(aspectLocation, static_cast<float>(width) / height);
