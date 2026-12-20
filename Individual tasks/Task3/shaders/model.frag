@@ -36,7 +36,8 @@ vec3 surfaceNormal()
 void main()
 {
     vec3 albedo = diffuse;
-    if (hasTexture) albedo *= texture(uTexture, texCoord).rgb;
+    if (hasTexture)
+        albedo *= texture(uTexture, texCoord).rgb;
     vec3 light = normalize(vec3(-0.75, 0.38, 0.55));
     vec3 n = surfaceNormal();
     float intensity = max(dot(n, light), 0.0);
@@ -48,11 +49,14 @@ void main()
     for (int i = 0; i < lampPositions.length(); ++i)
     {
         vec3 toLamp = lampPositions[i] - worldPosition;
-        float d2 = dot(toLamp, toLamp);
-        if (d2 >= 64.0) continue;
-        float d = max(sqrt(d2), 0.001);
-        float attenuation = (1.0 - smoothstep(5.0, 8.0, d)) / (1.0 + 0.22*d + 0.20*d2);
-        lit += albedo * lampColor * max(dot(n, toLamp / d), 0.0) * attenuation;
+
+        float d = max(length(toLamp), 0.001);
+        vec3 L = toLamp / d;
+
+        float diffuse = max(dot(n, L), 0.0);
+        float attenuation = 1.0 / (1.0 + 0.2 * d * d);
+
+        lit += albedo * lampColor * diffuse * attenuation;
     }
 
     float depth = 1.0 / gl_FragCoord.w;

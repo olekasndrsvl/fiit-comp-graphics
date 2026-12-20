@@ -24,8 +24,7 @@ public:
 
     GLuint createBuffer();
     Part upload(const Mesh& mesh);
-    Object loadObject(const std::string& path, sf::Vector3f offset, float scale,
-                      float yaw = 0, bool zUp = false);
+    Object loadObject(const std::string& path);
 
 private:
     GLuint loadTexture(const std::string& path);

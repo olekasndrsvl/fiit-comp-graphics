@@ -24,7 +24,6 @@ struct Decoration
 
 struct Parcel
 {
-    static constexpr float scale = 0.30f;
     sf::Vector3f position;
     float yaw;
     float velocityY;

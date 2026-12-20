@@ -3,7 +3,9 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <fstream>
 #include <numbers>
+#include <sstream>
 #include <stdexcept>
 
 void SceneRenderer::bindPart(const Part& part) const
@@ -21,6 +23,62 @@ void SceneRenderer::bindPart(const Part& part) const
 
 namespace
 {
+GLuint createShaderProgram()
+{
+    std::ifstream vertFile("shaders/model.vert"), fragFile("shaders/model.frag");
+    if (!vertFile || !fragFile)
+        throw std::runtime_error("Cannot open shader files");
+
+    std::ostringstream vertStream, fragStream;
+    vertStream << vertFile.rdbuf();
+    fragStream << fragFile.rdbuf();
+    const std::string vertCode = vertStream.str();
+    const std::string fragCode = fragStream.str();
+    const char* vertSource = vertCode.c_str();
+    const char* fragSource = fragCode.c_str();
+
+    GLint success = GL_FALSE;
+    char log[2048]{};
+    GLuint vertex = glCreateShader(GL_VERTEX_SHADER);
+    glShaderSource(vertex, 1, &vertSource, nullptr);
+    glCompileShader(vertex);
+    glGetShaderiv(vertex, GL_COMPILE_STATUS, &success);
+    if (!success)
+    {
+        glGetShaderInfoLog(vertex, sizeof(log), nullptr, log);
+        glDeleteShader(vertex);
+        throw std::runtime_error(std::string("model.vert: ") + log);
+    }
+
+    GLuint fragment = glCreateShader(GL_FRAGMENT_SHADER);
+    glShaderSource(fragment, 1, &fragSource, nullptr);
+    glCompileShader(fragment);
+    glGetShaderiv(fragment, GL_COMPILE_STATUS, &success);
+    if (!success)
+    {
+        glGetShaderInfoLog(fragment, sizeof(log), nullptr, log);
+        glDeleteShader(vertex);
+        glDeleteShader(fragment);
+        throw std::runtime_error(std::string("model.frag: ") + log);
+    }
+
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glLinkProgram(program);
+    glDeleteShader(vertex);
+    glDeleteShader(fragment);
+
+    glGetProgramiv(program, GL_LINK_STATUS, &success);
+    if (!success)
+    {
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+        glDeleteProgram(program);
+        throw std::runtime_error(std::string("Shader link failed: ") + log);
+    }
+    return program;
+}
+
 Mesh makeGround()
 {
     Mesh mesh;
@@ -34,9 +92,7 @@ Mesh makeGround()
     return mesh;
 }
 
-constexpr float caneScale = 3.2f;
-const sf::Vector3f lampBase{1.05f, 0.f, 2.55f};
-const sf::Vector3f bulbCenter = lampBase + sf::Vector3f{-0.10f, 0.46f, 0.f} * caneScale;
+const sf::Vector3f bulbCenter{0.73f, 1.472f, 2.55f};
 
 Mesh makeBulb()
 {
@@ -56,8 +112,10 @@ Mesh makeBulb()
         {
             auto a = vertex(i, j), b = vertex(i, j+1);
             auto c = vertex(i+1, j+1), d = vertex(i+1, j);
-            if (j < stacks-1) mesh.vertices.insert(mesh.vertices.end(), {a,b,c});
-            if (j > 0) mesh.vertices.insert(mesh.vertices.end(), {a,c,d});
+            if (j < stacks-1)
+                mesh.vertices.insert(mesh.vertices.end(), {a,b,c});
+            if (j > 0)
+                mesh.vertices.insert(mesh.vertices.end(), {a,c,d});
         }
     return mesh;
 }
@@ -78,11 +136,12 @@ void attachInstances(const Object& model, GLuint vbo)
                               reinterpret_cast<void*>(offsetof(Instance, offset)));
         glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(Instance),
                               reinterpret_cast<void*>(offsetof(Instance, yaw)));
-        for (GLuint id : {3u, 4u})
-        {
-            glEnableVertexAttribArray(id);
-            glVertexAttribDivisor(id, 1);
-        }
+
+        glEnableVertexAttribArray(3);
+        glVertexAttribDivisor(3, 1);
+
+        glEnableVertexAttribArray(4);
+        glVertexAttribDivisor(4, 1);
     }
 }
 }
@@ -91,31 +150,27 @@ SceneRenderer::SceneRenderer()
 {
     glEnable(GL_DEPTH_TEST);
     glClearColor(.13f, .21f, .32f, 1);
-    program.use();
-    glUniform1i(program.location("uTexture"), 0);
-    glUniform1i(program.location("uNormalMap"), 1);
 
     ground = {assets.upload(makeGround())};
-    airship = assets.loadObject("vintage_airship/vintage_airship.obj", {}, 0.154f, std::numbers::pi_v<float>);
-    tree = assets.loadObject("christmas-tree-3d-scan/Christmas Tree Color mm.obj",
-                      {-0.21f, 0, 0.90f}, 0.00255f, 0, true);
-    gift = assets.loadObject("gift/gift.obj", {0, 0.38f, 0}, 0.35f);
-    parcel = assets.loadObject("parcel/parcel.obj", {}, Parcel::scale);
-    house = assets.loadObject("snowy_wooden_hut/snowy_wooden_hut.obj", {0, 0.08f, 0}, 0.53f);
+    airship = assets.loadObject("vintage_airship/vintage_airship.obj");
+    tree = assets.loadObject("christmas-tree-3d-scan/Christmas Tree Color mm.obj");
+    gift = assets.loadObject("gift/gift.obj");
+    parcel = assets.loadObject("parcel/parcel.obj");
+    house = assets.loadObject("snowy_wooden_hut/snowy_wooden_hut.obj");
     using enum DecorationType;
-    auto add = [&](DecorationType type, const std::string& name, float scale) {
-        decorations.emplace(type, assets.loadObject("decorations/pack/" + name + ".obj", {}, scale));
+    auto add = [&](DecorationType type, const std::string& name) {
+        decorations.emplace(type, assets.loadObject("decorations/pack/" + name + ".obj"));
     };
-    add(Snowman, "Character_Snowman", 1.2f);
-    add(Reindeer, "Character_Reindeer", 1.2f);
-    add(Elf, "Character_Elf", 1.4f);
-    add(Gingerbread, "Character_Gingerbread", 1.3f);
-    add(Santa, "Character_Santa", 1.2f);
-    add(Tree, "Environment_ChristmasTree", 0.85f);
-    lamp = assets.loadObject("decorations/pack/Prop_CandyCane.obj", lampBase, caneScale);
+    add(Snowman, "Character_Snowman");
+    add(Reindeer, "Character_Reindeer");
+    add(Elf, "Character_Elf");
+    add(Gingerbread, "Character_Gingerbread");
+    add(Santa, "Character_Santa");
+    add(Tree, "Environment_ChristmasTree");
+    lamp = assets.loadObject("decorations/pack/Prop_CandyCane.obj");
     lamp.push_back(assets.upload(makeBulb()));
-    add(Sleigh, "Vehicle_SantaSleigh", 1.f);
-    decorations.emplace(Carousel, assets.loadObject("decorations/carousel/carousel.obj", {}, 0.65f));
+    add(Sleigh, "Vehicle_SantaSleigh");
+    decorations.emplace(Carousel, assets.loadObject("decorations/carousel/carousel.obj"));
 
     presents.vbo = assets.createBuffer();
     attachInstances(gift, presents.vbo);
@@ -128,6 +183,47 @@ SceneRenderer::SceneRenderer()
         group.vbo = assets.createBuffer();
         attachInstances(model, group.vbo);
     }
+
+    program = createShaderProgram();
+    try
+    {
+        auto location = [this](const char* name) {
+            GLint id = glGetUniformLocation(program, name);
+            if (id < 0)
+                throw std::runtime_error(std::string("Missing uniform: ") + name);
+            return id;
+        };
+        instancedLocation = location("instanced");
+        offsetLocation = location("offset");
+        yawLocation = location("yaw");
+        lightsLocation = location("lampPositions[0]");
+        timeLocation = location("windTime");
+        treeHeightLocation = location("treeHeight");
+        aspectLocation = location("aspect");
+        cameraPositionLocation = location("cameraPosition");
+        cameraTargetLocation = location("cameraTarget");
+        cameraUpLocation = location("cameraUp");
+        hasTextureLocation = location("hasTexture");
+        hasNormalMapLocation = location("hasNormalMap");
+        diffuseLocation = location("diffuse");
+        emissionLocation = location("emission");
+
+        glUseProgram(program);
+        glUniform1i(location("uTexture"), 0);
+        glUniform1i(location("uNormalMap"), 1);
+    }
+    catch (...)
+    {
+        glUseProgram(0);
+        glDeleteProgram(program);
+        throw;
+    }
+}
+
+SceneRenderer::~SceneRenderer()
+{
+    glUseProgram(0);
+    glDeleteProgram(program);
 }
 
 void SceneRenderer::drawObject(const Object& model, sf::Vector3f position, float yaw, float treeHeight) const
@@ -144,7 +240,8 @@ void SceneRenderer::drawObject(const Object& model, sf::Vector3f position, float
 
 void SceneRenderer::drawInstances(const Object& model, const Instances& instances, float treeHeight) const
 {
-    if (!instances.count) return;
+    if (!instances.count)
+        return;
     glUniform1f(treeHeightLocation, treeHeight);
     for (const auto& part : model)
     {
@@ -173,7 +270,7 @@ void SceneRenderer::setWorld(const World& world)
     for (auto& [type, group] : groups)
         uploadInstances(group, byType[type]);
 
-    program.use();
+    glUseProgram(program);
     std::array<float, 3 * World::houseCount> lights{};
     for (int i = 0; i < World::houseCount; ++i)
     {
@@ -188,7 +285,7 @@ void SceneRenderer::setWorld(const World& world)
 void SceneRenderer::render(const World& world, const Airship& ship, const Camera& camera,
                            unsigned width, unsigned height)
 {
-    program.use();
+    glUseProgram(program);
     glViewport(0, 0, width, height);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glUniform1f(aspectLocation, static_cast<float>(width) / height);

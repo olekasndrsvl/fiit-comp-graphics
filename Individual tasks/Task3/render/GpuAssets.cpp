@@ -1,7 +1,6 @@
 #include "GpuAssets.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
-#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 
@@ -47,8 +46,10 @@ Part GpuAssets::upload(const Mesh& mesh)
     const auto& material = mesh.material;
     part.diffuse = material.diffuse;
     part.emission = material.emission;
-    if (!material.diffuseMap.empty()) part.texture = loadTexture(material.diffuseMap);
-    if (!material.normalMap.empty()) part.normalMap = loadTexture(material.normalMap);
+    if (!material.diffuseMap.empty())
+        part.texture = loadTexture(material.diffuseMap);
+    if (!material.normalMap.empty())
+        part.normalMap = loadTexture(material.normalMap);
 
     part.count = static_cast<GLsizei>(mesh.vertices.size());
     glGenVertexArrays(1, &part.vao);
@@ -58,35 +59,27 @@ Part GpuAssets::upload(const Mesh& mesh)
     glBindBuffer(GL_ARRAY_BUFFER, part.vbo);
     glBufferData(GL_ARRAY_BUFFER, mesh.vertices.size() * sizeof(Vertex),
                  mesh.vertices.data(), GL_STATIC_DRAW);
-    auto attribute = [](GLuint id, int count, size_t offset) {
-        glVertexAttribPointer(id, count, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                              reinterpret_cast<void*>(offset));
-        glEnableVertexAttribArray(id);
-    };
-    attribute(0, 3, offsetof(Vertex, position));
-    attribute(1, 2, offsetof(Vertex, uv));
-    attribute(2, 3, offsetof(Vertex, normal));
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, position)));
+    glEnableVertexAttribArray(0);
+
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, uv)));
+    glEnableVertexAttribArray(1);
+
+    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, normal)));
+    glEnableVertexAttribArray(2);
+
     return part;
 }
 
-Object GpuAssets::loadObject(const std::string& path, sf::Vector3f offset, float scale, float yaw, bool zUp)
+Object GpuAssets::loadObject(const std::string& path)
 {
     auto model = loadObj("assets/" + path);
     Object object;
-    const float c = std::cos(yaw), s = std::sin(yaw);
-    auto rotate = [=](sf::Vector3f v) {
-        if (zUp) v = {v.x, v.z, -v.y};
-        return sf::Vector3f{c*v.x + s*v.z, v.y, -s*v.x + c*v.z};
-    };
-    for (auto& mesh : model.meshes)
-    {
-        for (auto& v : mesh.vertices)
-        {
-            v.position = offset + rotate(v.position) * scale;
-            v.normal = rotate(v.normal);
-        }
+    for (const auto& mesh : model.meshes)
         object.push_back(upload(mesh));
-    }
     return object;
 }
 
