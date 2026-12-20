@@ -6,7 +6,7 @@
 namespace
 {
 constexpr float gravity = 9.81f;
-constexpr float halfHeight = 0.532f * Parcel::scale;
+constexpr float halfHeight = 0.1596f;
 
 constexpr float houseHalfSize = 2.f;
 constexpr float houseHeight = 2.f;

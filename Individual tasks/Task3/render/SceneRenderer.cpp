@@ -34,9 +34,7 @@ Mesh makeGround()
     return mesh;
 }
 
-constexpr float caneScale = 3.2f;
-const sf::Vector3f lampBase{1.05f, 0.f, 2.55f};
-const sf::Vector3f bulbCenter = lampBase + sf::Vector3f{-0.10f, 0.46f, 0.f} * caneScale;
+const sf::Vector3f bulbCenter{0.73f, 1.472f, 2.55f};
 
 Mesh makeBulb()
 {
@@ -56,8 +54,10 @@ Mesh makeBulb()
         {
             auto a = vertex(i, j), b = vertex(i, j+1);
             auto c = vertex(i+1, j+1), d = vertex(i+1, j);
-            if (j < stacks-1) mesh.vertices.insert(mesh.vertices.end(), {a,b,c});
-            if (j > 0) mesh.vertices.insert(mesh.vertices.end(), {a,c,d});
+            if (j < stacks-1)
+                mesh.vertices.insert(mesh.vertices.end(), {a,b,c});
+            if (j > 0)
+                mesh.vertices.insert(mesh.vertices.end(), {a,c,d});
         }
     return mesh;
 }
@@ -78,11 +78,12 @@ void attachInstances(const Object& model, GLuint vbo)
                               reinterpret_cast<void*>(offsetof(Instance, offset)));
         glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(Instance),
                               reinterpret_cast<void*>(offsetof(Instance, yaw)));
-        for (GLuint id : {3u, 4u})
-        {
-            glEnableVertexAttribArray(id);
-            glVertexAttribDivisor(id, 1);
-        }
+
+        glEnableVertexAttribArray(3);
+        glVertexAttribDivisor(3, 1);
+
+        glEnableVertexAttribArray(4);
+        glVertexAttribDivisor(4, 1);
     }
 }
 }
@@ -96,26 +97,25 @@ SceneRenderer::SceneRenderer()
     glUniform1i(program.location("uNormalMap"), 1);
 
     ground = {assets.upload(makeGround())};
-    airship = assets.loadObject("vintage_airship/vintage_airship.obj", {}, 0.154f, std::numbers::pi_v<float>);
-    tree = assets.loadObject("christmas-tree-3d-scan/Christmas Tree Color mm.obj",
-                      {-0.21f, 0, 0.90f}, 0.00255f, 0, true);
-    gift = assets.loadObject("gift/gift.obj", {0, 0.38f, 0}, 0.35f);
-    parcel = assets.loadObject("parcel/parcel.obj", {}, Parcel::scale);
-    house = assets.loadObject("snowy_wooden_hut/snowy_wooden_hut.obj", {0, 0.08f, 0}, 0.53f);
+    airship = assets.loadObject("vintage_airship/vintage_airship.obj");
+    tree = assets.loadObject("christmas-tree-3d-scan/Christmas Tree Color mm.obj");
+    gift = assets.loadObject("gift/gift.obj");
+    parcel = assets.loadObject("parcel/parcel.obj");
+    house = assets.loadObject("snowy_wooden_hut/snowy_wooden_hut.obj");
     using enum DecorationType;
-    auto add = [&](DecorationType type, const std::string& name, float scale) {
-        decorations.emplace(type, assets.loadObject("decorations/pack/" + name + ".obj", {}, scale));
+    auto add = [&](DecorationType type, const std::string& name) {
+        decorations.emplace(type, assets.loadObject("decorations/pack/" + name + ".obj"));
     };
-    add(Snowman, "Character_Snowman", 1.2f);
-    add(Reindeer, "Character_Reindeer", 1.2f);
-    add(Elf, "Character_Elf", 1.4f);
-    add(Gingerbread, "Character_Gingerbread", 1.3f);
-    add(Santa, "Character_Santa", 1.2f);
-    add(Tree, "Environment_ChristmasTree", 0.85f);
-    lamp = assets.loadObject("decorations/pack/Prop_CandyCane.obj", lampBase, caneScale);
+    add(Snowman, "Character_Snowman");
+    add(Reindeer, "Character_Reindeer");
+    add(Elf, "Character_Elf");
+    add(Gingerbread, "Character_Gingerbread");
+    add(Santa, "Character_Santa");
+    add(Tree, "Environment_ChristmasTree");
+    lamp = assets.loadObject("decorations/pack/Prop_CandyCane.obj");
     lamp.push_back(assets.upload(makeBulb()));
-    add(Sleigh, "Vehicle_SantaSleigh", 1.f);
-    decorations.emplace(Carousel, assets.loadObject("decorations/carousel/carousel.obj", {}, 0.65f));
+    add(Sleigh, "Vehicle_SantaSleigh");
+    decorations.emplace(Carousel, assets.loadObject("decorations/carousel/carousel.obj"));
 
     presents.vbo = assets.createBuffer();
     attachInstances(gift, presents.vbo);
@@ -144,7 +144,8 @@ void SceneRenderer::drawObject(const Object& model, sf::Vector3f position, float
 
 void SceneRenderer::drawInstances(const Object& model, const Instances& instances, float treeHeight) const
 {
-    if (!instances.count) return;
+    if (!instances.count)
+        return;
     glUniform1f(treeHeightLocation, treeHeight);
     for (const auto& part : model)
     {

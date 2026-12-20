@@ -21,7 +21,8 @@ FlightInput readInput()
 
 int main(int argc, char** argv) try
 {
-    if (argc > 0) std::filesystem::current_path(std::filesystem::absolute(argv[0]).parent_path());
+    if (argc > 0)
+        std::filesystem::current_path(std::filesystem::absolute(argv[0]).parent_path());
     sf::ContextSettings settings;
     settings.depthBits = 24;
     settings.majorVersion = 3;
@@ -42,6 +43,7 @@ int main(int argc, char** argv) try
     std::size_t displayedCount = 0;
     bool aiming = false;
     bool running = true;
+
     while (running)
     {
         while (auto event = window.pollEvent())
@@ -63,7 +65,8 @@ int main(int argc, char** argv) try
         }
 
         const float dt = std::min(clock.restart().asSeconds(), 0.1f);
-        if (window.hasFocus()) ship.update(readInput(), dt);
+        if (window.hasFocus())
+            ship.update(readInput(), dt);
 
         world.updateParcels(dt);
         if (displayedCount != world.gifts().size())
@@ -73,7 +76,8 @@ int main(int argc, char** argv) try
         }
 
         const auto [width, height] = window.getSize();
-        if (!width || !height) continue;
+        if (!width || !height)
+            continue;
         renderer.render(world, ship, ship.camera(aiming), width, height);
         window.display();
     }

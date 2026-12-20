@@ -145,7 +145,8 @@ Model loadObj(const std::string& path)
     {
         throw std::runtime_error(path + ":" + std::to_string(number) + ": " + e.what());
     }
-    if (file.bad()) throw std::runtime_error("Read error: " + path);
+    if (file.bad())
+        throw std::runtime_error("Read error: " + path);
     std::erase_if(model.meshes, [](const Mesh& mesh) { return mesh.vertices.empty(); });
     if (model.meshes.empty())
         throw std::runtime_error("No triangles in " + path);
