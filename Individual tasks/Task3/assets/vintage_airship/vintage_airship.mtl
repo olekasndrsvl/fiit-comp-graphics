@@ -31,3 +31,11 @@ map_Pm metalnessMap2.png
 map_Pr metalnessMap2.png
 norm normalMap2.png
 map_Ka metalnessMap2.png
+
+newmtl Envelope
+Kd 1 1 1
+map_Kd Material_003.png
+map_Pm metalnessMap2.png
+map_Pr metalnessMap2.png
+norm envelope_normal.png
+map_Ka metalnessMap2.png
