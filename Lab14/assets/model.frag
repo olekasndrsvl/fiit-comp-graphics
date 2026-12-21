@@ -34,7 +34,7 @@ vec3 calculateLight(Light light, vec3 N, vec3 V, vec3 albedo)
     float distanceToLight = 0.0;
     float att = 1.0;
 
-    if (light.type == 0)
+    if (light.type == 0) // Point light
     {
         vec3 lightDir = light.position - worldPosition;
         distanceToLight = length(lightDir);
@@ -46,11 +46,11 @@ vec3 calculateLight(Light light, vec3 N, vec3 V, vec3 albedo)
             light.attenuation.z * distanceToLight * distanceToLight
         );
     }
-    else if (light.type == 1)
+    else if (light.type == 1) // Directional light
     {
         L = normalize(-light.direction);
     }
-    else
+    else // Spotlight
     {
         vec3 lightDir = light.position - worldPosition;
         distanceToLight = length(lightDir);
@@ -77,7 +77,7 @@ vec3 calculateLight(Light light, vec3 N, vec3 V, vec3 albedo)
     vec3 diffuse;
     vec3 specular = vec3(0.0);
 
-    if (lightingModel == 4)
+    if (lightingModel == 4) // Phong lighting
     {
         diffuse = albedo * light.diffuse * NdotL;
 
@@ -87,7 +87,7 @@ vec3 calculateLight(Light light, vec3 N, vec3 V, vec3 albedo)
         if (NdotL > 0.0)
             specular = light.specular * pow(RdotV, shininess);
     }
-    else if (lightingModel == 5)
+    else if (lightingModel == 5) // Toon shading
     {
         float toonIntensity;
 
@@ -102,7 +102,7 @@ vec3 calculateLight(Light light, vec3 N, vec3 V, vec3 albedo)
 
         diffuse = albedo * light.diffuse * toonIntensity;
     }
-    else
+    else // Minnaert lighting
     {
         float NdotV = max(dot(N, V), 0.001);
         float NdotLClamped = max(NdotL, 0.001);
