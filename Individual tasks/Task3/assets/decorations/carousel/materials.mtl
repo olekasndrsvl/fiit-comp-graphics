@@ -1,0 +1,28 @@
+newmtl Reindeer1
+Kd 1 1 1
+map_Kd Reindeer1_map_Kd.png
+norm Reindeer1_norm.png
+newmtl Skates2
+Kd 1 1 1
+map_Kd Skates2_map_Kd.png
+norm Skates2_norm.png
+newmtl Sled1
+Kd 1 1 1
+map_Kd Sled1_map_Kd.png
+norm Sled1_norm.png
+newmtl Presents
+Kd 1 1 1
+map_Kd Presents_map_Kd.png
+norm Presents_norm.png
+newmtl Railing
+Kd 1 1 1
+map_Kd Railing_map_Kd.png
+norm Railing_norm.png
+newmtl Roof1
+Kd 1 1 1
+map_Kd Roof1_map_Kd.png
+norm Roof1_norm.png
+newmtl CarouselBody
+Kd 1 1 1
+map_Kd CarouselBody_map_Kd.png
+norm CarouselBody_norm.png
